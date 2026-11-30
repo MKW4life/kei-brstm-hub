@@ -3,6 +3,7 @@ import { createCipheriv, createDecipheriv, createHmac, randomBytes } from "node:
 export const labRoot = "__admin__/brstm-lab";
 export const labIndexKey = `${labRoot}/manifest-v1.enc`;
 export const labAudioKey = (revision: string, id: string) => `${labRoot}/${revision}/${id}.ogg.enc`;
+export const labPreviewKey = (revision: string, id: string) => `${labRoot}/${revision}/${id}.preview.ogg.enc`;
 
 function encryptionKey() {
   const secret = process.env.R2_SECRET_ACCESS_KEY?.trim();

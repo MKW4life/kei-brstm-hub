@@ -1,6 +1,6 @@
 import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { getR2Config, isAuthenticatedAdminRequest } from "@/lib/r2Server";
-import { labAudioKey, labIndexKey, openLabObject } from "@/lib/brstmLabStorage";
+import { labAudioKey, labIndexKey, labPreviewKey, openLabObject } from "@/lib/brstmLabStorage";
 import type { LabManifest } from "@/lib/brstmLabTypes";
 
 export const runtime = "nodejs";
@@ -20,12 +20,14 @@ export async function GET(request: Request) {
     }
 
     const manifest: LabManifest = JSON.parse((await read(labIndexKey)).toString("utf8"));
-    const id = new URL(request.url).searchParams.get("audio");
+    const params = new URL(request.url).searchParams;
+    const id = params.get("audio");
     if (id === null) return Response.json(manifest, { headers });
     const audio = manifest.tracks.flatMap(track => track.versions).find(version => version.id === id);
     if (!audio) return Response.json({ error: "試聴音源が見つかりません。" }, { status: 404, headers });
-    const bytes = await read(labAudioKey(manifest.revision, audio.id));
-    if (bytes.byteLength !== audio.oggBytes) throw new Error("Lab audio size mismatch");
+    const preview = params.get("preview") === "1" && audio.auditionBytes;
+    const bytes = await read(preview ? labPreviewKey(manifest.revision, audio.id) : labAudioKey(manifest.revision, audio.id));
+    if (bytes.byteLength !== (preview || audio.oggBytes)) throw new Error("Lab audio size mismatch");
     return new Response(new Uint8Array(bytes), { headers: { ...headers, "Content-Type": "audio/ogg" } });
   } catch (error) {
     console.error("BRSTM Lab read failed", error instanceof Error ? error.name : "Unknown error");

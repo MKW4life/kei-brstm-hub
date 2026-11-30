@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { assignmentKey, battleGroups, optionGroups, raceGroups, type Slot } from "@/lib/packSlots";
@@ -10,7 +10,8 @@ import { planLabPack, type LabAssignment } from "@/lib/brstmLabPack";
 import { extraSceneGroups, labPackGroups } from "@/lib/brstmLabSlots";
 import type { LabAudio, LabTrack } from "@/lib/brstmLabTypes";
 import { createStoredZip } from "@/lib/simpleZip";
-import LabAudioPlayer from "./LabAudioPlayer";
+import LabPreview from "./LabPreview";
+import { useLabTrackFilters } from "./LabTrackFilters";
 import styles from "./lab.module.css";
 
 const packSections = [
@@ -21,15 +22,15 @@ const packSections = [
 ];
 
 const draftKey = "kei-brstm-lab-pack-draft-v1";
-type Preview = { audio: LabAudio; title: string };
-type LoadedPreview = { selection: Preview; url?: string; error?: string };
+const audioDragType = "application/x-kei-lab-audio";
 const audioLabel = (audio: LabAudio) => audio.variant === "normal" ? "通常版" : "Lap 3";
 
-function restoreDraft(tracks: LabTrack[]): Record<string, LabAssignment> {
+function restoreDraft(tracks: LabTrack[], file?: string): Record<string, LabAssignment> {
   try {
-    const raw = localStorage.getItem(draftKey);
-    if (!raw) return {};
+    const raw = file ?? localStorage.getItem(draftKey);
+    if (raw === null) return {};
     const draft = JSON.parse(raw) as { assignments?: Record<string, LabAssignment> } | null;
+    if (!draft?.assignments || Array.isArray(draft.assignments) || typeof draft.assignments !== "object") throw new Error("Invalid draft");
     const available = new Map(tracks.flatMap(track => track.versions.map(audio => [audio.id, audio] as const)));
     const restored: Record<string, LabAssignment> = {};
     for (const slot of labPackGroups.flatMap(group => group.slots)) {
@@ -40,13 +41,15 @@ function restoreDraft(tracks: LabTrack[]): Record<string, LabAssignment> {
       restored[key] = { normal: entry.normal, lap3 };
     }
     return restored;
-  } catch {
+  } catch (error) {
+    if (file !== undefined) throw error;
     return {};
   }
 }
 
-export default function LabPackCreator({ tracks, active, onBusyChange }: {
+export default function LabPackCreator({ tracks, revision, active, onBusyChange }: {
   tracks: LabTrack[];
+  revision: string;
   active: boolean;
   onBusyChange: (busy: boolean) => void;
 }) {
@@ -57,44 +60,21 @@ export default function LabPackCreator({ tracks, active, onBusyChange }: {
   const [progress, setProgress] = useState<{ done: number; total: number; label: string } | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const [preview, setPreview] = useState<Preview | null>(null);
-  const [loadedPreview, setLoadedPreview] = useState<LoadedPreview | null>(null);
+  const [previewId, setPreviewId] = useState("");
+  const draftInput = useRef<HTMLInputElement>(null);
   const job = useRef<AbortController | null>(null);
   useEffect(() => () => job.current?.abort(), []);
 
-  if (!active && preview) {
-    setPreview(null);
-    setLoadedPreview(null);
-  }
+  if (!active && previewId) setPreviewId("");
 
-  useEffect(() => {
-    if (!preview) return;
-    const controller = new AbortController();
-    let url = "";
-    void (async () => {
-      try {
-        const response = await getLabResource(labAudioEndpoint(preview.audio), controller.signal);
-        if (controller.signal.aborted) return;
-        if (!response || response.status === 401) { router.replace("/admin/login"); return; }
-        if (!response.ok) throw new Error("Audio unavailable");
-        const blob = await response.blob();
-        if (controller.signal.aborted) return;
-        url = URL.createObjectURL(blob);
-        setLoadedPreview({ selection: preview, url });
-      } catch {
-        if (!controller.signal.aborted) setLoadedPreview({ selection: preview, error: "試聴音源を読み込めませんでした。" });
-      }
-    })();
-    return () => {
-      controller.abort();
-      if (url) URL.revokeObjectURL(url);
-    };
-  }, [preview, router]);
-
+  const { filtered, controls } = useLabTrackFilters(tracks);
   const sources = tracks.flatMap(track => track.versions.map(audio => ({ track, audio })));
+  const filteredSources = filtered.flatMap(track => track.versions.map(audio => ({ track, audio })));
   const sourceMap = new Map(sources.map(source => [source.audio.id, source]));
-  const normalSources = sources.filter(item => item.audio.variant === "normal");
-  const previewResult = loadedPreview?.selection === preview ? loadedPreview : null;
+  const normalSources = filteredSources.filter(item => item.audio.variant === "normal");
+  const preview = active ? sourceMap.get(previewId) : undefined;
+  const auditionTracks = preview && !filtered.includes(preview.track) ? [preview.track, ...filtered] : filtered;
+  const otherVersion = preview?.track.versions.find(audio => audio.variant !== preview.audio.variant);
   const plan = planLabPack(assignments, sources.map(item => item.audio));
   const sections = packSections.map(section => ({
     ...section,
@@ -103,12 +83,6 @@ export default function LabPackCreator({ tracks, active, onBusyChange }: {
       slots: group.slots.filter(slot => !assignedOnly || assignments[assignmentKey(slot)]?.normal),
     })).filter(group => group.slots.length),
   })).filter(section => section.groups.length);
-
-  function audition(id: string) {
-    const selected = sourceMap.get(id);
-    setPreview(selected ? { audio: selected.audio, title: `${selected.track.title} · ${audioLabel(selected.audio)}` } : null);
-    setLoadedPreview(null);
-  }
 
   function saveDraft() {
     try {
@@ -121,8 +95,24 @@ export default function LabPackCreator({ tracks, active, onBusyChange }: {
     }
   }
 
+  async function importDraft(event: ChangeEvent<HTMLInputElement>) {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file) return;
+    try {
+      if (file.size > 1_048_576) throw new Error("Draft too large");
+      setAssignments(restoreDraft(tracks, await file.text()));
+      setError("");
+      setMessage("作業ファイルを読み込みました。");
+    } catch {
+      setMessage("");
+      setError("作業ファイルを読み込めませんでした。");
+    }
+  }
+
   function chooseNormal(slot: Slot, id: string) {
-    const track = normalSources.find(item => item.audio.id === id)?.track;
+    const track = sourceMap.get(id)?.track;
     const lap3 = track?.versions.find(audio => audio.variant === "lap3");
     const key = assignmentKey(slot);
     setAssignments(current => ({ ...current, [key]: { normal: id, lap3: slot.supportsLap3 ? lap3?.id : undefined } }));
@@ -179,7 +169,7 @@ export default function LabPackCreator({ tracks, active, onBusyChange }: {
       {slot.assignmentKey && <small>ルイージ・マリオ共通</small>}
       {showName && <code className={styles.packSlotFile}>{slot.outputNormal}.brstm</code>}
       {renderSlotPicker(slot, "通常版", set?.normal ?? "", building, normalSources, id => chooseNormal(slot, id))}
-      {slot.supportsLap3 && renderSlotPicker(slot, "Lap 3", set?.lap3 ?? "", !set?.normal || building, sources, id => {
+      {slot.supportsLap3 && renderSlotPicker(slot, "Lap 3", set?.lap3 ?? "", !set?.normal || building, filteredSources, id => {
         setAssignments(current => ({ ...current, [key]: { ...current[key], lap3: id } }));
         setMessage("");
         setError("");
@@ -189,17 +179,26 @@ export default function LabPackCreator({ tracks, active, onBusyChange }: {
 
   function renderSlotPicker(slot: Slot, label: "通常版" | "Lap 3", value: string, disabled: boolean,
     options: typeof sources, onChange: (id: string) => void) {
-    return <div className={styles.slotPicker}>
-      <label>{label}<select aria-label={`${slot.ja}の${label}`} value={value} disabled={disabled}
+    const current = sourceMap.get(value);
+    const choices = current && !options.some(item => item.audio.id === value) ? [current, ...options] : options;
+    return <div className={styles.slotPicker} onDragOver={event => {
+      if (!disabled && event.dataTransfer.types.includes(audioDragType)) event.preventDefault();
+    }} onDrop={event => {
+      if (disabled || !event.dataTransfer.types.includes(audioDragType)) return;
+      event.preventDefault();
+      const source = sourceMap.get(event.dataTransfer.getData(audioDragType));
+      if (source && (label === "Lap 3" || source.audio.variant === "normal")) onChange(source.audio.id);
+    }}>
+      <select aria-label={`${slot.ja}の${label}`} value={value} disabled={disabled}
         aria-invalid={label === "Lap 3" && !!assignments[assignmentKey(slot)]?.normal && !value}
         onChange={event => onChange(event.target.value)}>
-        <option value="">未設定</option>
-        {options.map(({ track, audio }) => <option key={audio.id} value={audio.id}>
-          {label === "通常版" ? track.title : `${track.title} · ${audioLabel(audio)}`}
+        <option value="">{label === "Lap 3" ? "Lap 3" : "未設定"}</option>
+        {choices.map(({ track, audio }) => <option key={audio.id} value={audio.id}>
+          {track.title}{label === "Lap 3" && audio.variant === "lap3" ? " · Lap 3" : ""}
         </option>)}
-      </select></label>
+      </select>
       <button type="button" className={styles.slotPlay} disabled={!value}
-        aria-label={`${slot.ja}の${label}を試聴`} onClick={() => audition(value)}>▶</button>
+        aria-label={`${slot.ja}の${label}を試聴`} onClick={() => setPreviewId(value)}>▶</button>
     </div>;
   }
 
@@ -207,6 +206,18 @@ export default function LabPackCreator({ tracks, active, onBusyChange }: {
     <section className={styles.packDock} aria-label="パック作成の操作">
       <div className={styles.actions}>
         <button type="button" className={`secondaryButton ${styles.saveDraft}`} onClick={saveDraft}>作業を保存</button>
+        <button type="button" className={styles.linkButton} disabled={building}
+          onClick={() => saveLabBlob(new Blob([JSON.stringify({ assignments }, null, 2)], { type: "application/json" }), "Kei_BRSTM_Test_Pack_Draft.json")}>
+          作業ファイルを書き出す
+        </button>
+        <button type="button" className={styles.linkButton} disabled={building} onClick={() => draftInput.current?.click()}>読み込む</button>
+        <button type="button" className={styles.linkButton} disabled={building || !plan.assigned} onClick={() => {
+          if (!window.confirm("現在の割り当てをすべてクリアしますか？")) return;
+          setAssignments({});
+          setMessage("");
+          setError("");
+        }}>割り当てをクリア</button>
+        <input ref={draftInput} type="file" accept=".json,application/json" hidden onChange={event => void importDraft(event)} />
         <button type="button" className={styles.convert} disabled={building || !plan.jobs.length || !!plan.missing.length}
           onClick={() => void download()}>
           <span aria-hidden="true" className={building ? styles.ring : styles.convertIcon}>{building ? "" : "↓"}</span>
@@ -222,16 +233,21 @@ export default function LabPackCreator({ tracks, active, onBusyChange }: {
       {error && <p className={styles.error} role="alert">{error}</p>}
       {plan.missing.length > 0 && <p className={styles.packHint} role="status">Lap 3を選択してください（{plan.missing.length}枠）</p>}
       <div className={styles.packAudition}>
-        <label>試聴する曲<select aria-label="試聴する曲" value={preview?.audio.id ?? ""} onChange={event => audition(event.target.value)}>
+        <label><span className={styles.auditionLabel}>試聴する曲
+          {preview && <span className={styles.trackDrag} draggable title="曲を収録先へドラッグして割り当て"
+            onDragStart={event => {
+              event.dataTransfer.setData(audioDragType, preview.audio.id);
+              event.dataTransfer.effectAllowed = "copy";
+            }}>⠿</span>}
+        </span><select aria-label="試聴する曲" value={preview?.track.id ?? ""} onChange={event => {
+          const track = tracks.find(item => String(item.id) === event.target.value);
+          setPreviewId(track?.versions.find(audio => audio.variant === "normal")?.id ?? track?.versions[0]?.id ?? "");
+        }}>
           <option value="">曲を選択</option>
-          {sources.map(({ track, audio }) => <option key={audio.id} value={audio.id}>{track.title} · {audioLabel(audio)}</option>)}
+          {auditionTracks.map(track => <option key={track.id} value={track.id}>{track.title}</option>)}
         </select></label>
-        {preview && (previewResult?.error
-          ? <p className={styles.error} role="alert">{previewResult.error} <button className={styles.linkButton} type="button"
-            onClick={() => audition(preview.audio.id)}>再試行</button></p>
-          : previewResult?.url
-            ? <LabAudioPlayer key={previewResult.url} url={previewResult.url} source={preview.audio} title={preview.title} compact />
-            : <p className={styles.packHint} role="status">OGGを読み込み中…</p>)}
+        {preview && <LabPreview revision={revision} track={preview.track} source={preview.audio}
+          onToggleLap3={otherVersion ? () => setPreviewId(otherVersion.id) : undefined} compact />}
       </div>
     </section>
     <div className={`${styles.detail} ${styles.packOverview}`}>
@@ -240,6 +256,7 @@ export default function LabPackCreator({ tracks, active, onBusyChange }: {
         <label className={styles.assignedToggle}><input type="checkbox" checked={assignedOnly}
           onChange={event => setAssignedOnly(event.target.checked)} /> 割り当て済みだけ</label>
       </div>
+      {controls}
       {sections.map(section => <section className={styles.packSection} key={section.title}>
         <h3>{section.title}</h3>
         {section.groups.map(group => <div className={styles.packGroup} key={group.id}>

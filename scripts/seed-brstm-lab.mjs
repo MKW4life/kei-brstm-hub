@@ -7,17 +7,20 @@ import { mkdtempSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getR2Config } from "../lib/r2Server.ts";
-import { labIndexKey, labAudioKey, openLabObject, sealLabObject } from "../lib/brstmLabStorage.ts";
+import { labIndexKey, labAudioKey, labPreviewKey, openLabObject, sealLabObject } from "../lib/brstmLabStorage.ts";
 import { validateBrstm } from "../lib/packFiles.ts";
 
-const ids = process.argv.slice(2).map(Number);
-if (ids.length !== 5 || new Set(ids).size !== 5 || ids.some(id => !Number.isSafeInteger(id) || id < 1)) {
+const refresh = process.argv[2] === "--refresh-previews";
+const { client, bucketName, publicBaseUrl } = getR2Config();
+const existing = refresh ? await read(labIndexKey) : null;
+const previous = existing ? JSON.parse(existing.bytes.toString("utf8")) : null;
+const ids = previous ? previous.tracks.map(track => track.id) : process.argv.slice(2).map(Number);
+if (!refresh && (ids.length !== 5 || new Set(ids).size !== 5 || ids.some(id => !Number.isSafeInteger(id) || id < 1))) {
   throw new Error("Supply five distinct published track IDs.");
 }
 
-const { client, bucketName, publicBaseUrl } = getR2Config();
 const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
-const revision = randomUUID();
+const revision = previous?.revision ?? randomUUID();
 const assets = [];
 const tracks = [];
 
@@ -56,11 +59,17 @@ function inspectOgg(bytes) {
   }
 }
 
-async function uploaded(key, bytes, ifNoneMatch) {
+async function read(key) {
+  const object = await client.send(new GetObjectCommand({ Bucket: bucketName, Key: key }));
+  if (!object.Body) throw new Error("Missing lab object");
+  return { bytes: openLabObject(key, await object.Body.transformToByteArray()), etag: object.ETag };
+}
+
+async function uploaded(key, bytes, ifNoneMatch, ifMatch) {
   const sealed = sealLabObject(key, bytes);
   await client.send(new PutObjectCommand({
     Bucket: bucketName, Key: key, Body: sealed, ContentType: "application/octet-stream",
-    CacheControl: "private, no-store", IfNoneMatch: ifNoneMatch,
+    CacheControl: "private, no-store", IfNoneMatch: ifNoneMatch, IfMatch: ifMatch,
   }));
   const object = await client.send(new GetObjectCommand({ Bucket: bucketName, Key: key }));
   if (!object.Body || !bytes.equals(openLabObject(key, await object.Body.transformToByteArray()))) {
@@ -68,13 +77,40 @@ async function uploaded(key, bytes, ifNoneMatch) {
   }
 }
 
+function addPreview(ogg, item) {
+  const compact = run("ffmpeg", ["-v", "error", "-i", "pipe:0", "-map", "0:a:0", "-map_metadata", "-1",
+    "-ac", "2", "-ar", "32000", "-c:a", "libvorbis", "-q:a", "0", "-f", "ogg", "pipe:1"], ogg);
+  if (compact.length >= ogg.length) return {};
+  const decoded = run("ffmpeg", ["-v", "error", "-i", "pipe:0", "-f", "s16le", "pipe:1"], compact);
+  if (Math.abs(decoded.length / 4 / 32000 - item.samples / item.sampleRate) > .02) {
+    throw new Error("Preview duration differs from the source");
+  }
+  assets.push({ key: labPreviewKey(revision, item.id), bytes: compact });
+  console.log(`${item.id}: ${ogg.length} → ${compact.length} B (preview)`);
+  return { auditionBytes: compact.length };
+}
+
 const { data, error } = await supabase.from("tracks")
-  .select("id,title,brstm_url,brstm_lap3_url,preview_url,preview_lap3_url")
+  .select("id,title,title_en,tags,category,created_at,brstm_url,brstm_lap3_url,preview_url,preview_lap3_url")
   .eq("is_published", true).in("id", ids);
 if (error || data?.length !== ids.length) throw new Error("Could not resolve the five published tracks.");
 
 for (const id of ids) {
   const track = data.find(row => row.id === id);
+  const metadata = {
+    id, title: track.title, titleEn: track.title_en, category: track.category, createdAt: track.created_at,
+    tags: (track.tags ?? "").split(",").map(tag => tag.trim().replace(/^#/, "")).filter(Boolean),
+  };
+  if (previous) {
+    const versions = [];
+    for (const item of previous.tracks.find(entry => entry.id === id).versions) {
+      if (item.auditionBytes) { versions.push(item); continue; }
+      const { bytes } = await read(labAudioKey(revision, item.id));
+      versions.push({ ...item, ...addPreview(bytes, item) });
+    }
+    tracks.push({ ...metadata, versions });
+    continue;
+  }
   const versions = [];
   for (const [variant, url, previewUrl] of [
     ["normal", track.brstm_url, track.preview_url],
@@ -102,14 +138,26 @@ for (const id of ids) {
       if (response.ok && length !== null) previewBytes = Number(length);
     }
     const itemId = `${id}-${variant}`;
-    versions.push({ id: itemId, variant, originalBytes: input.length, previewBytes, oggBytes: ogg.length, ...info });
+    const item = { id: itemId, variant, originalBytes: input.length, previewBytes, oggBytes: ogg.length, ...info };
+    versions.push({ ...item, ...addPreview(ogg, item) });
     assets.push({ key: labAudioKey(revision, itemId), bytes: ogg });
     console.log(`${track.title} (${variant}): ${input.length} B BRSTM → ${ogg.length} B OGG, ${info.samples} samples, loop ${info.loopStart ?? "off"}`);
   }
-  tracks.push({ id, title: track.title, versions });
+  tracks.push({ ...metadata, versions });
 }
 
 // Advertise this revision only after every audio object has been written and verified.
-for (const asset of assets) await uploaded(asset.key, asset.bytes, "*");
-await uploaded(labIndexKey, Buffer.from(JSON.stringify({ revision, tracks })));
+for (const asset of assets) {
+  try {
+    await uploaded(asset.key, asset.bytes, "*");
+  } catch (error) {
+    if (!refresh || error?.$metadata?.httpStatusCode !== 412) throw error;
+    const current = await read(asset.key);
+    const item = tracks.flatMap(track => track.versions).find(version => labPreviewKey(revision, version.id) === asset.key);
+    if (!item || Math.abs(run("ffmpeg", ["-v", "error", "-i", "pipe:0", "-f", "s16le", "pipe:1"], current.bytes).length / 4 / 32000 -
+      item.samples / item.sampleRate) > .02) throw error;
+    item.auditionBytes = current.bytes.length;
+  }
+}
+await uploaded(labIndexKey, Buffer.from(JSON.stringify({ revision, tracks })), undefined, existing?.etag);
 console.log(JSON.stringify({ tracks: tracks.length, audioObjects: assets.length }));

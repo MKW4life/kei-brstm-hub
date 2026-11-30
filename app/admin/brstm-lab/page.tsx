@@ -6,13 +6,20 @@ import { useEffect, useRef, useState } from "react";
 import { getLabResource, labAudioEndpoint, labEndpoint, saveLabBlob } from "@/lib/brstmLabClient";
 import { convertLabOgg } from "@/lib/brstmLabConvert";
 import type { LabAudio, LabManifest } from "@/lib/brstmLabTypes";
-import LabAudioPlayer from "./LabAudioPlayer";
+import LabPreview from "./LabPreview";
 import LabPackCreator from "./LabPackCreator";
+import { useLabTrackFilters } from "./LabTrackFilters";
 import styles from "./lab.module.css";
 
 const size = (bytes: number) => `${(bytes / 1_000_000).toFixed(2)} MB`;
 const seconds = (value: number) => `${value.toFixed(2)} 秒`;
-const versionLabel = (version: LabAudio) => version.variant === "normal" ? "通常版" : "Lap 3";
+const fonts = [
+  { id: "system", label: "標準" },
+  { id: "gothic", label: "游ゴシック" },
+  { id: "meiryo", label: "メイリオ" },
+  { id: "serif", label: "明朝" },
+];
+const noTracks: LabManifest["tracks"] = [];
 
 function saveLoopInfo(version: LabAudio) {
   const info = {
@@ -29,18 +36,16 @@ function saveLoopInfo(version: LabAudio) {
 export default function BrstmLabPage() {
   const router = useRouter();
   const [manifest, setManifest] = useState<LabManifest | null>(null);
-  const [chosen, setChosen] = useState<LabAudio | null>(null);
-  const [audioUrl, setAudioUrl] = useState("");
   const [loadError, setLoadError] = useState("");
-  const [audioError, setAudioError] = useState("");
   const [trackId, setTrackId] = useState<number | null>(null);
   const [variant, setVariant] = useState<LabAudio["variant"]>("normal");
   const [status, setStatus] = useState<{ phase: "reading" | "running" | "done" | "error"; progress?: number; message?: string } | null>(null);
   const [toast, setToast] = useState("");
   const [section, setSection] = useState<"tracks" | "pack">("tracks");
   const [packBusy, setPackBusy] = useState(false);
+  const [font, setFont] = useState(0);
   const conversion = useRef<AbortController | null>(null);
-  const previewBlob = useRef<{ id: string; blob: Blob } | null>(null);
+  const backdrop = useRef<HTMLDivElement>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -60,28 +65,25 @@ export default function BrstmLabPage() {
   }, [router]);
 
   useEffect(() => {
-    if (!chosen) return;
-    const controller = new AbortController();
-    let objectUrl = "";
-    void (async () => {
-      try {
-        const response = await getLabResource(labAudioEndpoint(chosen), controller.signal);
-        if (!response || response.status === 401) { router.replace("/admin/login"); return; }
-        if (!response.ok) throw new Error("Audio unavailable");
-        const blob = await response.blob();
-        if (controller.signal.aborted) return;
-        previewBlob.current = { id: chosen.id, blob };
-        objectUrl = URL.createObjectURL(blob);
-        setAudioUrl(objectUrl);
-      } catch {
-        if (!controller.signal.aborted) setAudioError("試聴音源を読み込めませんでした。");
-      }
-    })();
-    return () => {
-      controller.abort();
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    const layer = backdrop.current;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let frame: number | null = null;
+    const update = () => {
+      frame = null;
+      const y = reduced.matches ? 0 : window.scrollY;
+      layer?.style.setProperty("--light-shift", `${Math.sin(y / 650) * 72}px`);
+      layer?.style.setProperty("--grid-shift", `${(y * .30) % 150}px`);
     };
-  }, [chosen, router]);
+    const schedule = () => { if (frame === null) frame = requestAnimationFrame(update); };
+    update();
+    window.addEventListener("scroll", schedule, { passive: true });
+    reduced.addEventListener("change", schedule);
+    return () => {
+      window.removeEventListener("scroll", schedule);
+      reduced.removeEventListener("change", schedule);
+      if (frame !== null) cancelAnimationFrame(frame);
+    };
+  }, []);
 
   useEffect(() => () => {
     conversion.current?.abort();
@@ -95,51 +97,33 @@ export default function BrstmLabPage() {
   const existingBytes = brstmBytes + versions.reduce((sum, version) => sum + (version.previewBytes ?? 0), 0);
   const comparisonBytes = allPreviewsMeasured ? existingBytes : brstmBytes;
   const saving = comparisonBytes ? Math.round((1 - oggBytes / comparisonBytes) * 100) : 0;
-  const track = manifest?.tracks.find(item => item.id === trackId) ?? manifest?.tracks[0];
-  const version = track?.versions.find(item => item.variant === variant) ?? track?.versions[0];
   const working = status?.phase === "reading" || status?.phase === "running";
+  const { filtered, controls } = useLabTrackFilters(manifest?.tracks ?? noTracks, working);
+  const track = filtered.find(item => item.id === trackId) ?? filtered[0];
+  const version = track?.versions.find(item => item.variant === variant) ?? track?.versions[0];
+  const otherVersion = track?.versions.find(item => item.variant !== version?.variant);
 
-  function loadAudio(version: LabAudio) {
-    if (chosen?.id === version.id && audioUrl) {
-      closeAudio();
-      return;
-    }
-    setAudioUrl("");
-    setAudioError("");
-    setChosen({ ...version });
-  }
-
-  function closeAudio() {
-    setChosen(null);
-    setAudioUrl("");
-    setAudioError("");
-  }
-
-  function resetSelection() {
-    closeAudio();
-    setStatus(null);
-  }
-
-  async function convert(version: LabAudio) {
+  async function convert(version: LabAudio, asOgg = false) {
     if (conversion.current) return;
     const controller = new AbortController();
     conversion.current = controller;
     setStatus({ phase: "reading" });
     try {
-      let blob = previewBlob.current?.id === version.id ? previewBlob.current.blob : null;
-      if (!blob) {
-        const response = await getLabResource(labAudioEndpoint(version), controller.signal);
-        if (!response || response.status === 401) { router.replace("/admin/login"); return; }
-        if (!response.ok) throw new Error("OGGを取得できませんでした。");
-        blob = await response.blob();
-      }
+      const response = await getLabResource(labAudioEndpoint(version), controller.signal);
+      if (!response || response.status === 401) { router.replace("/admin/login"); return; }
+      if (!response.ok) throw new Error("OGGを取得できませんでした。");
+      const blob = await response.blob();
       controller.signal.throwIfAborted();
-      setStatus({ phase: "running", progress: 0 });
-      const bytes = await convertLabOgg(await blob.arrayBuffer(), version,
-        progress => setStatus({ phase: "running", progress }), controller.signal);
-      saveLabBlob(new Blob([bytes], { type: "application/octet-stream" }), `${version.id}.brstm`);
+      if (asOgg) {
+        saveLabBlob(blob, `${version.id}.ogg`);
+      } else {
+        setStatus({ phase: "running", progress: 0 });
+        const bytes = await convertLabOgg(await blob.arrayBuffer(), version,
+          progress => setStatus({ phase: "running", progress }), controller.signal);
+        saveLabBlob(new Blob([bytes], { type: "application/octet-stream" }), `${version.id}.brstm`);
+      }
       setStatus({ phase: "done" });
-      setToast("BRSTMのダウンロードを開始しました");
+      setToast(`${asOgg ? "OGG" : "BRSTM"}のダウンロードを開始しました`);
       if (toastTimer.current) clearTimeout(toastTimer.current);
       toastTimer.current = setTimeout(() => setToast(""), 3500);
     } catch (error) {
@@ -152,11 +136,16 @@ export default function BrstmLabPage() {
   }
 
   return (
-    <div className={`page ${styles.labPage}`}>
-      <div className={styles.labBackdrop} aria-hidden="true" />
+    <div className={`page ${styles.labPage}`} data-font={fonts[font].id}>
+      <div ref={backdrop} className={styles.labBackdrop} aria-hidden="true" />
       <header className="header"><div className="headerInner">
         <Link href="/admin" className="logoArea linkLogo">Kei BRSTM Hub</Link>
-        <Link href="/admin" className="secondaryButton linkButton">管理画面へ戻る</Link>
+        <div className={styles.headerActions}>
+          <button type="button" className="secondaryButton" onClick={() => setFont(index => (index + 1) % fonts.length)}>
+            フォント変更 <span>{fonts[font].label}</span>
+          </button>
+          <Link href="/admin" className="secondaryButton linkButton">管理画面へ戻る</Link>
+        </div>
       </div></header>
       <main className={`main ${styles.lab}`}>
         <section aria-labelledby="lab-title">
@@ -180,16 +169,18 @@ export default function BrstmLabPage() {
               <button type="button" aria-pressed={section === "tracks"} disabled={packBusy}
                 onClick={() => setSection("tracks")}>試聴・単体変換</button>
               <button type="button" aria-pressed={section === "pack"} disabled={working}
-                onClick={() => { closeAudio(); setSection("pack"); }}>パック作成</button>
+                onClick={() => setSection("pack")}>パック作成</button>
             </div>
-            <div hidden={section !== "pack"}><LabPackCreator tracks={manifest.tracks}
+            <div hidden={section !== "pack"}><LabPackCreator tracks={manifest.tracks} revision={manifest.revision}
               active={section === "pack"} onBusyChange={setPackBusy} /></div>
-            <div hidden={section !== "tracks"}><div className={styles.workspace}>
+            <div hidden={section !== "tracks"}>
+              {controls}
+              <div className={styles.workspace}>
               <div className={styles.library}>
                 <h2>テスト曲</h2>
-                {manifest.tracks.map(item => (
+                {filtered.map(item => (
                   <button key={item.id} type="button" className={styles.track} aria-pressed={track?.id === item.id}
-                    disabled={working} onClick={() => { setTrackId(item.id); setVariant("normal"); resetSelection(); }}>
+                    disabled={working} onClick={() => { setTrackId(item.id); setVariant("normal"); setStatus(null); }}>
                     <span>{item.title}</span><span aria-hidden="true">›</span>
                   </button>
                 ))}
@@ -197,16 +188,12 @@ export default function BrstmLabPage() {
               {version && track && (
                 <article className={styles.detail}>
                   <h2>{track.title}</h2>
-                  <div role="group" aria-label="音源の種類" className={styles.versions}>
-                    {track.versions.map(item => (
-                      <button key={item.id} type="button" aria-pressed={item.id === version.id} disabled={working}
-                        onClick={() => { setVariant(item.variant); resetSelection(); }}>{versionLabel(item)}</button>
-                    ))}
-                  </div>
+                  {section === "tracks" && <LabPreview revision={manifest.revision} track={track} source={version} autoPlay={false}
+                    onToggleLap3={otherVersion && !working ? () => { setVariant(otherVersion.variant); setStatus(null); } : undefined} />}
                   <dl className={styles.details}>
                     <div><dt>音源サイズ</dt><dd>OGG {size(version.oggBytes)} / 元のBRSTM {size(version.originalBytes)}</dd></div>
                     <div><dt>長さ</dt><dd>{seconds(version.samples / version.sampleRate)}</dd></div>
-                    <div><dt>ループ</dt><dd>{version.loopStart === null ? "なし" : `${seconds(version.loopStart / version.sampleRate)} → ${seconds(version.samples / version.sampleRate)}`}</dd></div>
+                    <div><dt>サンプルレート</dt><dd>{version.sampleRate.toLocaleString("ja")} Hz・{version.channels}ch</dd></div>
                   </dl>
                   <div className={styles.actions}>
                     <button className={styles.convert} type="button" disabled={working} onClick={() => void convert(version)}>
@@ -214,14 +201,11 @@ export default function BrstmLabPage() {
                       {status?.phase === "reading" ? "OGGを準備中…" : status?.phase === "running" ? "BRSTMに変換中…" : "BRSTMに変換して保存"}
                     </button>
                     {working && <button type="button" className="secondaryButton" onClick={() => conversion.current?.abort()}>中止</button>}
-                    <button type="button" className="secondaryButton" disabled={!!chosen && !audioUrl && !audioError}
-                      onClick={() => loadAudio(version)}>{audioUrl ? "試聴を閉じる" : "OGGを試聴"}</button>
+                    <button type="button" className="secondaryButton" disabled={working}
+                      onClick={() => void convert(version, true)}>OGGを保存</button>
                   </div>
                   {status?.phase === "running" && <progress className={styles.progress} max={1} value={status.progress} aria-label="チャンネル変換の進捗" />}
                   {status?.phase === "error" && <p className={styles.error} role="alert">{status.message}</p>}
-                  {chosen && (audioError ? <p className={styles.error} role="alert">{audioError}</p> : audioUrl
-                    ? <LabAudioPlayer key={audioUrl} url={audioUrl} source={version} title={`${track.title} ${versionLabel(version)}`} />
-                    : <p role="status">OGGを読み込み中…</p>)}
                   <button type="button" className={styles.linkButton} onClick={() => saveLoopInfo(version)}>ループ情報 JSON</button>
                 </article>
               )}

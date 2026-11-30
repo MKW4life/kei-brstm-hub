@@ -4,6 +4,7 @@ export type LabAudio = {
   originalBytes: number;
   previewBytes: number | null;
   oggBytes: number;
+  auditionBytes?: number;
   sampleRate: number;
   channels: number;
   samples: number;
@@ -13,6 +14,10 @@ export type LabAudio = {
 export type LabTrack = {
   id: number;
   title: string;
+  titleEn?: string;
+  tags?: string[];
+  category?: string;
+  createdAt?: string;
   versions: LabAudio[];
 };
 
