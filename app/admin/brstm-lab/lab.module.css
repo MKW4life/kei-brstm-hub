@@ -123,6 +123,7 @@
   min-height: 26px; margin-bottom: auto; font-size: .77rem; overflow-wrap: anywhere;
 }
 .packSlot small { color: #c4b5d6; font-size: .65rem; line-height: 1.2; }
+.packSlotFile { color: #c4b5d6; font: .67rem/1.25 ui-monospace, monospace; overflow-wrap: anywhere; }
 .packSlot label { display: grid; grid-template-columns: 3.2em minmax(0, 1fr); align-items: center; gap: 3px; color: #d3cadf; font-size: .71rem; }
 .packSlot select {
   min-width: 0; width: 100%; min-height: 29px; border: 1px solid #544661; border-radius: 5px;

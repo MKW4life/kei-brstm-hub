@@ -7,6 +7,7 @@ import { assignmentKey, battleGroups, optionGroups, raceGroups, type Slot } from
 import { getLabResource, labAudioEndpoint, saveLabBlob } from "@/lib/brstmLabClient";
 import { convertLabOgg } from "@/lib/brstmLabConvert";
 import { planLabPack, type LabAssignment } from "@/lib/brstmLabPack";
+import { extraSceneGroups } from "@/lib/brstmLabSlots";
 import type { LabTrack } from "@/lib/brstmLabTypes";
 import { createStoredZip } from "@/lib/simpleZip";
 import styles from "./lab.module.css";
@@ -15,6 +16,7 @@ const packSections = [
   { title: "レースコース", groups: raceGroups, grid: styles.raceSlots },
   { title: "バトル", groups: battleGroups, grid: styles.battleSlots },
   { title: "オプション", groups: optionGroups, grid: styles.optionSlots },
+  { title: "その他のBGM・ファンファーレ", groups: extraSceneGroups, grid: styles.optionSlots, showNames: true },
 ];
 
 export default function LabPackCreator({ tracks, onBusyChange }: {
@@ -89,7 +91,7 @@ export default function LabPackCreator({ tracks, onBusyChange }: {
     }
   }
 
-  function renderSlot(slot: Slot) {
+  function renderSlot(slot: Slot, showName?: boolean) {
     const key = assignmentKey(slot);
     const set = assignments[key];
     return <div className={styles.packSlot} data-assigned={!!set?.normal} key={slot.id}>
@@ -98,6 +100,7 @@ export default function LabPackCreator({ tracks, onBusyChange }: {
         {slot.icon && <Image src={slot.icon} width={26} height={26} alt="" unoptimized />}
       </div>
       {slot.assignmentKey && <small>ルイージ・マリオ共通</small>}
+      {showName && <code className={styles.packSlotFile}>{slot.outputNormal}.brstm</code>}
       <label>通常版<select aria-label={`${slot.ja}の通常版`} value={set?.normal ?? ""} disabled={building}
         onChange={event => chooseNormal(slot, event.target.value)}>
         <option value="">未設定</option>
@@ -152,7 +155,9 @@ export default function LabPackCreator({ tracks, onBusyChange }: {
             {group.toolIcon && <span aria-hidden="true">🔧</span>}
             {group.ja}
           </h4>
-          <div className={`${styles.packSlots} ${section.grid}`}>{group.slots.map(renderSlot)}</div>
+          <div className={`${styles.packSlots} ${section.grid}`}>
+            {group.slots.map(slot => renderSlot(slot, section.showNames))}
+          </div>
         </div>)}
       </section>)}
       {!sections.length && <p className={styles.packHint} role="status">割り当て済みの曲はありません。</p>}

@@ -28,3 +28,21 @@ test("lab packs use shared race and battle slot names and preserve independent f
   ]);
   assert.deepEqual(planLabPack({ venice: { normal: normal.id } }, [normal]).missing, ["アクアリゾート"]);
 });
+
+test("additional game scenes each export one BRSTM under its original filename", () => {
+  const normal = audio("a-normal", "normal");
+  const stems = [
+    "o_Crs_In_Fan", "o_Crs_In_Fan_battle", "o_Start32_fan", "o_Start2_32_fan",
+    "o_FanfareGP1_only32", "o_FanfareGP2_only32", "o_FanfareGPdame_only32",
+    "o_FanfareTA1st_only32", "o_FanfareTA1st_32", "o_FanfareBTdraw_32",
+    "o_FanfareMIlose_only32", "o_FanfareMIlose_32", "o_FanfareMIwin_only32", "o_FanfareMIwin_32",
+    "o_hyousyou_winningrun", "o_hyousyou_normal", "o_hyousyou_lose", "o_hyousyou_cut",
+    "o_Ending_PartA_32", "o_Crs_In_Fan_mission", "n_BossMI_32", "o_FanfareMIWinBoss_32", "strm_me",
+  ];
+  const assignments = Object.fromEntries(stems.map(stem => [stem, { normal: normal.id }]));
+  const plan = planLabPack(assignments, [normal]);
+  assert.equal(plan.assigned, stems.length);
+  assert.deepEqual(plan.missing, []);
+  assert.deepEqual(plan.jobs.map(job => job.name).sort(), stems.map(stem => stem + ".brstm").sort());
+  assert.ok(plan.jobs.every(job => job.audio.id === normal.id));
+});

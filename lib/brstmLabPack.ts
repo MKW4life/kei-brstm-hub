@@ -1,4 +1,5 @@
-import { allGroups, assignmentKey } from "./packSlots.ts";
+import { assignmentKey } from "./packSlots.ts";
+import { labPackGroups } from "./brstmLabSlots.ts";
 import { lap3OutputName } from "./packFiles.ts";
 import type { LabAudio } from "./brstmLabTypes";
 
@@ -10,7 +11,7 @@ export function planLabPack(assignments: Record<string, LabAssignment>, versions
   const seen = new Set<string>();
   const jobs: LabPackJob[] = [];
   const missing: string[] = [];
-  for (const { slots } of allGroups) {
+  for (const { slots } of labPackGroups) {
     for (const slot of slots) {
       const key = assignmentKey(slot);
       const assignment = assignments[key];
