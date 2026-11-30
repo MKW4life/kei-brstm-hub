@@ -2493,6 +2493,9 @@ export default function AdminPage() {
           </Link>
 
           <div className="headerButtons">
+            <Link className="secondaryButton linkButton" href="/admin/brstm-lab">
+              BRSTM変換テスト
+            </Link>
             <Link className="secondaryButton linkButton" href="/">
               サイトを見る
             </Link>
