@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { allGroups, assignmentKey, type Slot } from "@/lib/packSlots";
+import { assignmentKey, battleGroups, optionGroups, raceGroups, type Slot } from "@/lib/packSlots";
 import { getLabResource, labAudioEndpoint, saveLabBlob } from "@/lib/brstmLabClient";
 import { convertLabOgg } from "@/lib/brstmLabConvert";
 import { planLabPack, type LabAssignment } from "@/lib/brstmLabPack";
@@ -10,12 +11,17 @@ import type { LabTrack } from "@/lib/brstmLabTypes";
 import { createStoredZip } from "@/lib/simpleZip";
 import styles from "./lab.module.css";
 
+const packSections = [
+  { title: "レースコース", groups: raceGroups, grid: styles.raceSlots },
+  { title: "バトル", groups: battleGroups, grid: styles.battleSlots },
+  { title: "オプション", groups: optionGroups, grid: styles.optionSlots },
+];
+
 export default function LabPackCreator({ tracks, onBusyChange }: {
   tracks: LabTrack[];
   onBusyChange: (busy: boolean) => void;
 }) {
   const router = useRouter();
-  const [groupId, setGroupId] = useState(allGroups[0].id);
   const [assignments, setAssignments] = useState<Record<string, LabAssignment>>({});
   const [assignedOnly, setAssignedOnly] = useState(false);
   const [building, setBuilding] = useState(false);
@@ -27,9 +33,14 @@ export default function LabPackCreator({ tracks, onBusyChange }: {
 
   const sources = tracks.flatMap(track => track.versions.map(audio => ({ track, audio })));
   const normalSources = sources.filter(item => item.audio.variant === "normal");
-  const group = allGroups.find(item => item.id === groupId) ?? allGroups[0];
-  const visibleSlots = group.slots.filter(slot => !assignedOnly || assignments[assignmentKey(slot)]?.normal);
   const plan = planLabPack(assignments, sources.map(item => item.audio));
+  const sections = packSections.map(section => ({
+    ...section,
+    groups: section.groups.map(group => ({
+      ...group,
+      slots: group.slots.filter(slot => !assignedOnly || assignments[assignmentKey(slot)]?.normal),
+    })).filter(group => group.slots.length),
+  })).filter(section => section.groups.length);
 
   function chooseNormal(slot: Slot, id: string) {
     const track = normalSources.find(item => item.audio.id === id)?.track;
@@ -78,42 +89,35 @@ export default function LabPackCreator({ tracks, onBusyChange }: {
     }
   }
 
+  function renderSlot(slot: Slot) {
+    const key = assignmentKey(slot);
+    const set = assignments[key];
+    return <div className={styles.packSlot} data-assigned={!!set?.normal} key={slot.id}>
+      <div className={styles.packSlotName}>
+        <strong>{slot.ja}</strong>
+        {slot.icon && <Image src={slot.icon} width={26} height={26} alt="" unoptimized />}
+      </div>
+      {slot.assignmentKey && <small>ルイージ・マリオ共通</small>}
+      <label>通常版<select aria-label={`${slot.ja}の通常版`} value={set?.normal ?? ""} disabled={building}
+        onChange={event => chooseNormal(slot, event.target.value)}>
+        <option value="">未設定</option>
+        {normalSources.map(({ track, audio }) => <option key={audio.id} value={audio.id}>{track.title}</option>)}
+      </select></label>
+      {slot.supportsLap3 && <label>Lap 3<select aria-label={`${slot.ja}のLap 3`} value={set?.lap3 ?? ""}
+        disabled={!set?.normal || building} onChange={event => {
+          setAssignments(current => ({ ...current, [key]: { ...current[key], lap3: event.target.value } }));
+          setMessage("");
+          setError("");
+        }}>
+        <option value="">未設定</option>
+        {sources.map(({ track, audio }) => <option key={audio.id} value={audio.id}>
+          {track.title} · {audio.variant === "normal" ? "通常版" : "Lap 3"}
+        </option>)}
+      </select></label>}
+    </div>;
+  }
+
   return <div className={styles.packWorkspace}>
-    <div className={styles.detail}>
-      <div className={styles.packToolbar}>
-        <label>コース・ステージ<select value={groupId} onChange={event => setGroupId(event.target.value)}>
-          {allGroups.map(item => <option key={item.id} value={item.id}>{item.ja}</option>)}
-        </select></label>
-        <label className={styles.assignedToggle}><input type="checkbox" checked={assignedOnly}
-          onChange={event => setAssignedOnly(event.target.checked)} /> 割り当て済みだけ</label>
-      </div>
-      <div className={styles.packRows}>
-        {visibleSlots.map(slot => {
-          const key = assignmentKey(slot);
-          const set = assignments[key];
-          return <div className={styles.packRow} key={slot.id}>
-            <div><strong>{slot.ja}</strong>{slot.assignmentKey && <small>共通スロット</small>}</div>
-            <label>通常版<select aria-label={`${slot.ja}の通常版`} value={set?.normal ?? ""} disabled={building}
-              onChange={event => chooseNormal(slot, event.target.value)}>
-              <option value="">未設定</option>
-              {normalSources.map(({ track, audio }) => <option key={audio.id} value={audio.id}>{track.title}</option>)}
-            </select></label>
-            {slot.supportsLap3 && <label>Lap 3<select aria-label={`${slot.ja}のLap 3`} value={set?.lap3 ?? ""}
-              disabled={!set?.normal || building} onChange={event => {
-                setAssignments(current => ({ ...current, [key]: { ...current[key], lap3: event.target.value } }));
-                setMessage("");
-                setError("");
-              }}>
-              <option value="">未設定</option>
-              {sources.map(({ track, audio }) => <option key={audio.id} value={audio.id}>
-                {track.title} · {audio.variant === "normal" ? "通常版" : "Lap 3"}
-              </option>)}
-            </select></label>}
-          </div>;
-        })}
-        {!visibleSlots.length && <p className={styles.packHint}>このグループに割り当て済みの曲はありません。</p>}
-      </div>
-    </div>
     <aside className={`${styles.detail} ${styles.packSummary}`}>
       <h2>パックの内容</h2>
       <p className={styles.packHint}>{plan.assigned}枠 · {plan.jobs.length}ファイル</p>
@@ -134,5 +138,24 @@ export default function LabPackCreator({ tracks, onBusyChange }: {
       {message && <p role="status">{message}</p>}
       {error && <p className={styles.error} role="alert">{error}</p>}
     </aside>
+    <div className={`${styles.detail} ${styles.packOverview}`}>
+      <div className={styles.packToolbar}>
+        <h2>収録先</h2>
+        <label className={styles.assignedToggle}><input type="checkbox" checked={assignedOnly}
+          onChange={event => setAssignedOnly(event.target.checked)} /> 割り当て済みだけ</label>
+      </div>
+      {sections.map(section => <section className={styles.packSection} key={section.title}>
+        <h3>{section.title}</h3>
+        {section.groups.map(group => <div className={styles.packGroup} key={group.id}>
+          <h4 className={styles.packGroupHeading}>
+            {group.icon && <Image src={group.icon} width={34} height={34} alt="" unoptimized />}
+            {group.toolIcon && <span aria-hidden="true">🔧</span>}
+            {group.ja}
+          </h4>
+          <div className={`${styles.packSlots} ${section.grid}`}>{group.slots.map(renderSlot)}</div>
+        </div>)}
+      </section>)}
+      {!sections.length && <p className={styles.packHint} role="status">割り当て済みの曲はありません。</p>}
+    </div>
   </div>;
 }
