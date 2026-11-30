@@ -135,9 +135,12 @@ button.loopInfo { border: 0; background: none; padding: 2px 0; cursor: pointer; 
   box-shadow: 0 6px 24px #080809cc;
 }
 .packDock p { margin: 6px 0 0; font-size: .82rem; }
-.packDock .saveDraft { min-height: 42px; border-color: #48484b; color: #f0f0f2; background: #29292c; }
-.packDock .saveDraft:hover { background: #39393d; }
-.packDock .actions .linkButton { margin: 0; }
+.packAction {
+  min-height: 42px; padding: 7px 11px; border: 1px solid #48484b; border-radius: 8px;
+  color: #f0f0f2; background: #29292c; font: inherit; font-size: .81rem; font-weight: 650; cursor: pointer;
+}
+.packAction:hover:not(:disabled) { background: #39393d; border-color: #747478; }
+.packAction:disabled { opacity: .45; cursor: default; }
 .packDock .convert:disabled:not(:has(.ring)) { opacity: .55; cursor: default; }
 .packAudition {
   display: grid; grid-template-columns: minmax(165px, 310px) minmax(0, 1fr);

@@ -205,13 +205,13 @@ export default function LabPackCreator({ tracks, revision, active, onBusyChange 
   return <div className={styles.packWorkspace}>
     <section className={styles.packDock} aria-label="パック作成の操作">
       <div className={styles.actions}>
-        <button type="button" className={`secondaryButton ${styles.saveDraft}`} onClick={saveDraft}>作業を保存</button>
-        <button type="button" className={styles.linkButton} disabled={building}
+        <button type="button" className={styles.packAction} onClick={saveDraft}>作業を保存</button>
+        <button type="button" className={styles.packAction} disabled={building}
           onClick={() => saveLabBlob(new Blob([JSON.stringify({ assignments }, null, 2)], { type: "application/json" }), "Kei_BRSTM_Test_Pack_Draft.json")}>
           作業ファイルを書き出す
         </button>
-        <button type="button" className={styles.linkButton} disabled={building} onClick={() => draftInput.current?.click()}>読み込む</button>
-        <button type="button" className={styles.linkButton} disabled={building || !plan.assigned} onClick={() => {
+        <button type="button" className={styles.packAction} disabled={building} onClick={() => draftInput.current?.click()}>読み込む</button>
+        <button type="button" className={styles.packAction} disabled={building || !plan.assigned} onClick={() => {
           if (!window.confirm("現在の割り当てをすべてクリアしますか？")) return;
           setAssignments({});
           setMessage("");
@@ -223,7 +223,7 @@ export default function LabPackCreator({ tracks, revision, active, onBusyChange 
           <span aria-hidden="true" className={building ? styles.ring : styles.convertIcon}>{building ? "" : "↓"}</span>
           {building ? "パック作成中…" : "ZIPを作成して保存"}
         </button>
-        {building && <button type="button" className="secondaryButton" onClick={() => job.current?.abort()}>中止</button>}
+        {building && <button type="button" className={styles.packAction} onClick={() => job.current?.abort()}>中止</button>}
       </div>
       {progress && <>
         <progress className={styles.progress} value={progress.done} max={progress.total} aria-label="パック作成の進捗" />

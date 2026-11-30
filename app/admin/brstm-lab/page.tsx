@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { getLabResource, labAudioEndpoint, labEndpoint, saveLabBlob } from "@/lib/brstmLabClient";
+import { getLabResource, labAudioEndpoint, labEndpoint, saveLabBlob, warmLabPreviews } from "@/lib/brstmLabClient";
 import { convertLabOgg } from "@/lib/brstmLabConvert";
 import type { LabAudio, LabManifest } from "@/lib/brstmLabTypes";
 import LabPreview from "./LabPreview";
@@ -63,6 +63,16 @@ export default function BrstmLabPage() {
     })();
     return () => controller.abort();
   }, [router]);
+
+  useEffect(() => {
+    if (!manifest) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => void warmLabPreviews(manifest, controller.signal), 500);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [manifest]);
 
   useEffect(() => {
     const layer = backdrop.current;
