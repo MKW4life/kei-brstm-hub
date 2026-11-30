@@ -1,12 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import KeiProjectRail from "@/components/KeiProjectRail";
 import PackCreator from "@/components/PackCreator";
 import VolumeControl from "@/components/VolumeControl";
 import TagSearchInput, { type TagSuggestion } from "@/components/TagSearchInput";
+import SiteBackdrop from "@/components/SiteBackdrop";
+import BrstmAudioPlayer from "@/components/BrstmAudioPlayer";
+import { convertHubOgg, getHubOggCatalog } from "@/lib/hubOggClient";
+import { getHubOggSource, type HubOggCatalog, type HubOggSource } from "@/lib/hubOgg";
+import { saveLabBlob } from "@/lib/brstmLabClient";
 
 type Track = {
   id: number;
@@ -33,6 +38,15 @@ type MusicPack = {
 };
 
 type CategoryFilter = "すべて" | "コースBGM" | "その他BGM" | "Music Pack" | "Pack作成";
+type Version = "normal" | "lap3";
+type PublicPreview = {
+  track: Track;
+  version: Version;
+  key: string;
+  url: string;
+  source?: HubOggSource;
+  fallback?: string;
+};
 
 type TagDefinition = {
   name: string;
@@ -215,11 +229,11 @@ export default function Home() {
   const [tagDefinitions, setTagDefinitions] = useState<TagDefinition[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
-  const [playingKey, setPlayingKey] = useState<string | null>(null);
+  const [preview, setPreview] = useState<PublicPreview | null>(null);
+  const [oggCatalog, setOggCatalog] = useState<HubOggCatalog>({});
+  const [converting, setConverting] = useState<{ key: string; progress: number } | null>(null);
   const [volume, setVolume] = useState(0.25);
-
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const playingKeyRef = useRef<string | null>(null);
+  const playingKey = preview?.key ?? null;
   const t = translations[language];
 
   useEffect(() => {
@@ -237,17 +251,20 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    if (audioRef.current) audioRef.current.volume = volume;
     window.localStorage.setItem("kei-brstm-hub-volume", String(volume));
   }, [volume]);
 
   useEffect(() => {
-    return () => {
-      if (audioRef.current) {
-        audioRef.current.pause();
-        audioRef.current = null;
-      }
-    };
+    document.documentElement.lang = language;
+    return () => { document.documentElement.lang = "ja"; };
+  }, [language]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void getHubOggCatalog(controller.signal).then(items => {
+      if (!controller.signal.aborted) setOggCatalog(items);
+    }).catch(() => {});
+    return () => controller.abort();
   }, []);
 
   async function loadTracks() {
@@ -511,66 +528,38 @@ export default function Home() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  async function handlePreview(
-    track: Track,
-    previewUrl: string,
-    label: string
-  ) {
-    if (!previewUrl) {
-      window.alert(t.noPreview);
-      return;
-    }
+  function previewFor(track: Track, version: Version, key: string): PublicPreview | null {
+    const normal = version === "normal";
+    const source = getHubOggSource(oggCatalog, normal ? track.brstm_url : track.brstm_lap3_url);
+    const fallback = normal ? track.preview_url : track.preview_lap3_url;
+    const url = source?.url ?? fallback;
+    return url ? { track, version, key, url, source, fallback } : null;
+  }
 
+  function handlePreview(track: Track, version: Version, label: string) {
     const key = `${track.id}-${label}`;
-    const previousAudio = audioRef.current;
-    const wasSamePreview = playingKeyRef.current === key && previousAudio !== null;
-
-    // Stop the old audio before creating a new one. Disown it first so late
-    // ended/error/play() callbacks never reset the new preview.
-    audioRef.current = null;
-    playingKeyRef.current = null;
-    if (previousAudio) {
-      previousAudio.pause();
-      previousAudio.currentTime = 0;
-    }
-
-    if (wasSamePreview) {
-      setPlayingKey(null);
+    if (preview?.key === key && preview.version === version) {
+      setPreview(null);
       return;
     }
+    const next = previewFor(track, version, key);
+    if (next) setPreview(next);
+    else window.alert(t.noPreview);
+  }
 
-    const nextAudio = new Audio(previewUrl);
-    nextAudio.volume = volume;
-
-    nextAudio.addEventListener("ended", () => {
-      if (audioRef.current !== nextAudio) return;
-      audioRef.current = null;
-      playingKeyRef.current = null;
-      setPlayingKey(null);
-    });
-
-    nextAudio.addEventListener("error", () => {
-      if (audioRef.current !== nextAudio) return;
-      audioRef.current = null;
-      playingKeyRef.current = null;
-      setPlayingKey(null);
-      window.alert(t.previewError);
-    });
-
-    audioRef.current = nextAudio;
-    playingKeyRef.current = key;
-    setPlayingKey(key);
-
+  async function downloadConverted(track: Track, brstmUrl: string, source: HubOggSource, key: string) {
+    if (converting) return;
+    setConverting({ key, progress: 0 });
     try {
-      await nextAudio.play();
-    } catch (error) {
-      if (audioRef.current !== nextAudio) return;
-      console.error("Failed to play preview:", error);
-      audioRef.current = null;
-      playingKeyRef.current = null;
-      setPlayingKey(null);
-      window.alert(t.previewError);
+      const bytes = await convertHubOgg(source, progress => setConverting({ key, progress }));
+      const filename = decodeURIComponent(new URL(brstmUrl).pathname.split("/").pop() || "audio.brstm");
+      saveLabBlob(new Blob([bytes], { type: "application/octet-stream" }), filename);
+    } catch {
+      window.location.assign(createDownloadUrl(brstmUrl));
+    } finally {
+      setConverting(null);
     }
+    void handleDownload(track);
   }
 
   async function handleDownload(track: Track) {
@@ -592,13 +581,12 @@ export default function Home() {
     );
   }
 
-  function renderTrackFileButtons(
-    track: Track,
-    label: string,
-    previewUrl: string,
-    brstmUrl: string
-  ) {
-    const key = `${track.id}-${label}`;
+  function renderTrackFileButtons(track: Track, version: Version) {
+    const label = version === "normal" ? t.normal : t.lap3;
+    const brstmUrl = version === "normal" ? track.brstm_url : track.brstm_lap3_url;
+    const key = `${track.id}-${version}`;
+    const source = getHubOggSource(oggCatalog, brstmUrl);
+    const hasPreview = !!previewFor(track, version, key);
 
     return (
       <div className="fileButtonGroup">
@@ -609,12 +597,19 @@ export default function Home() {
             playingKey === key ? "playButton small playing" : "playButton small"
           }
           type="button"
-          onClick={() => handlePreview(track, previewUrl, label)}
+          aria-label={`${label} ${language === "ja" ? "試聴" : "Preview"}`}
+          disabled={!hasPreview}
+          onClick={() => handlePreview(track, version, version)}
         >
           {playingKey === key ? "■" : "▶"}
         </button>
 
-        {brstmUrl ? (
+        {source && brstmUrl ? (
+          <button className="downloadButton" type="button" disabled={!!converting}
+            onClick={() => void downloadConverted(track, brstmUrl, source, key)}>
+            {converting?.key === key ? `${Math.round(converting.progress * 100)}%` : t.download}
+          </button>
+        ) : brstmUrl ? (
           <a
             className="downloadButton"
             href={createDownloadUrl(brstmUrl)}
@@ -669,8 +664,10 @@ export default function Home() {
   const isPackView = category === "Music Pack";
   const isPackCreatorView = category === "Pack作成";
 
+  const otherPreview = preview && previewFor(preview.track, preview.version === "normal" ? "lap3" : "normal", preview.key);
   return (
-    <div className="page">
+    <div className="page hubPage">
+      <SiteBackdrop />
       <KeiProjectRail />
 
       <header className="header">
@@ -889,18 +886,31 @@ export default function Home() {
           </div>
         </section>
 
+        {preview && <section className="publicPreviewDock" aria-label={language === "ja" ? "試聴プレーヤー" : "Preview player"}>
+          <div className="publicPreviewTitle">
+            <strong>{getDisplayTitle(preview.track)}</strong>
+            <button type="button" className="secondaryButton" aria-label={language === "ja" ? "試聴を閉じる" : "Close preview"}
+              onClick={() => setPreview(null)}>×</button>
+          </div>
+          <BrstmAudioPlayer key={`${preview.key}-${preview.version}`} url={preview.url} fallbackUrl={preview.fallback}
+            source={preview.source} track={{ title: getDisplayTitle(preview.track), category: preview.track.category,
+              tags: preview.track.tags.split(",").map(tag => getDisplayTagName(tag.trim().replace(/^#/, ""))).filter(Boolean) }}
+            onToggleLap3={otherPreview ? () => setPreview(otherPreview) : undefined}
+            lap3={preview.version === "lap3"} volume={volume} language={language} autoPlay compact />
+        </section>}
         {isPackCreatorView ? (
           <PackCreator
             tracks={tracks}
             tagDefinitions={tagDefinitions}
             language={language}
             volume={volume}
+            oggCatalog={oggCatalog}
             playingKey={playingKey}
-            onPreview={(track, previewUrl, label) => {
+            onPreview={(track, version, label) => {
               const fullTrack = tracks.find((item) => item.id === track.id);
 
               if (fullTrack) {
-                handlePreview(fullTrack, previewUrl, label);
+                handlePreview(fullTrack, version, label);
               }
             }}
           />
@@ -960,19 +970,8 @@ export default function Home() {
                     </div>
 
                     <div className="trackActions vertical">
-                      {renderTrackFileButtons(
-                        track,
-                        t.normal,
-                        track.preview_url,
-                        track.brstm_url
-                      )}
-
-                      {renderTrackFileButtons(
-                        track,
-                        t.lap3,
-                        track.preview_lap3_url,
-                        track.brstm_lap3_url
-                      )}
+                      {renderTrackFileButtons(track, "normal")}
+                      {renderTrackFileButtons(track, "lap3")}
                     </div>
                   </article>
                 ))}

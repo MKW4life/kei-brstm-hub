@@ -9,6 +9,7 @@ import type { LabAudio, LabManifest } from "@/lib/brstmLabTypes";
 import LabPreview from "./LabPreview";
 import LabPackCreator from "./LabPackCreator";
 import { useLabTrackFilters } from "./LabTrackFilters";
+import SiteBackdrop from "@/components/SiteBackdrop";
 import styles from "./lab.module.css";
 
 const size = (bytes: number) => `${(bytes / 1_000_000).toFixed(2)} MB`;
@@ -43,9 +44,8 @@ export default function BrstmLabPage() {
   const [toast, setToast] = useState("");
   const [section, setSection] = useState<"tracks" | "pack">("tracks");
   const [packBusy, setPackBusy] = useState(false);
-  const [font, setFont] = useState(0);
+  const [font, setFont] = useState(2);
   const conversion = useRef<AbortController | null>(null);
-  const backdrop = useRef<HTMLDivElement>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -73,27 +73,6 @@ export default function BrstmLabPage() {
       controller.abort();
     };
   }, [manifest]);
-
-  useEffect(() => {
-    const layer = backdrop.current;
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-    let frame: number | null = null;
-    const update = () => {
-      frame = null;
-      const y = reduced.matches ? 0 : window.scrollY;
-      layer?.style.setProperty("--light-shift", `${Math.sin(y / 650) * 72}px`);
-      layer?.style.setProperty("--grid-shift", `${(y * .30) % 150}px`);
-    };
-    const schedule = () => { if (frame === null) frame = requestAnimationFrame(update); };
-    update();
-    window.addEventListener("scroll", schedule, { passive: true });
-    reduced.addEventListener("change", schedule);
-    return () => {
-      window.removeEventListener("scroll", schedule);
-      reduced.removeEventListener("change", schedule);
-      if (frame !== null) cancelAnimationFrame(frame);
-    };
-  }, []);
 
   useEffect(() => () => {
     conversion.current?.abort();
@@ -146,8 +125,8 @@ export default function BrstmLabPage() {
   }
 
   return (
-    <div className={`page ${styles.labPage}`} data-font={fonts[font].id}>
-      <div ref={backdrop} className={styles.labBackdrop} aria-hidden="true" />
+    <div className={`page hubPage ${styles.labPage}`} data-font={fonts[font].id}>
+      <SiteBackdrop />
       <header className="header"><div className="headerInner">
         <Link href="/admin" className="logoArea linkLogo">Kei BRSTM Hub</Link>
         <div className={styles.headerActions}>

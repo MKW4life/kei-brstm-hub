@@ -8,7 +8,7 @@ body {
   padding: 0;
   background: #09090b;
   color: #f4f4f5;
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: Meiryo, "Hiragino Sans", Arial, Helvetica, sans-serif;
 }
 
 body {
@@ -39,6 +39,52 @@ a {
   background: #09090b;
 }
 
+.hubPage { isolation: isolate; }
+.siteBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 0%, #171719, #0b0b0c 64%, #09090b 90%);
+}
+.siteBackdrop::before,
+.siteBackdrop::after { content: ""; position: absolute; inset: -18%; }
+.siteBackdrop::before {
+  background: radial-gradient(ellipse at 21% 30%, #cbcbcb16 0%, transparent 27%),
+    radial-gradient(ellipse at 80% 55%, #dddddd0e 0%, transparent 32%);
+  transform: translate3d(var(--light-shift, 0px), calc(var(--light-shift, 0px) * .4), 0);
+}
+.siteBackdrop::after {
+  background: repeating-linear-gradient(122deg, transparent 0 63px, #ffffff18 64px, transparent 66px 127px);
+  opacity: .46;
+  transform: translate3d(var(--grid-shift, 0px), 0, 0);
+}
+@media (prefers-reduced-motion: reduce) {
+  .siteBackdrop::before, .siteBackdrop::after { transform: none; }
+}
+.hubPage .secondaryButton {
+  border-color: #48484b;
+  background: #242427;
+  color: #f0f0f2;
+}
+.hubPage .secondaryButton:hover:not(:disabled) { background: #39393d; border-color: #747478; }
+.publicPreviewDock {
+  position: sticky;
+  top: 8px;
+  z-index: 20;
+  width: min(100%, 940px);
+  margin: 10px auto 12px;
+  padding: 9px 13px;
+  border: 1px solid #454549;
+  border-radius: 12px;
+  background: #18181a;
+  box-shadow: 0 6px 24px #080809cc;
+}
+.publicPreviewTitle { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.publicPreviewTitle strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .86rem; }
+.publicPreviewTitle .secondaryButton { min-height: 26px; padding: 0 8px; border-radius: 6px; }
+@media (max-height: 500px) { .publicPreviewDock { position: static; } }
 .header {
   position: relative;
   z-index: 100;

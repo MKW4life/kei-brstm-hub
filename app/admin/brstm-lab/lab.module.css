@@ -1,4 +1,5 @@
 .labPage { isolation: isolate; }
+.labPage[data-font="system"] { font-family: system-ui, sans-serif; }
 .labPage[data-font="gothic"] { font-family: "Yu Gothic", YuGothic, "Hiragino Kaku Gothic ProN", sans-serif; }
 .labPage[data-font="meiryo"] { font-family: Meiryo, "Hiragino Sans", Arial, sans-serif; }
 .labPage[data-font="serif"] { font-family: "Yu Mincho", YuMincho, "Hiragino Mincho ProN", Georgia, serif; }
@@ -6,31 +7,6 @@
 .headerActions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .headerActions > :is(button, a) { min-height: 32px; padding: 4px 9px; font-size: .75rem; }
 .headerActions button span { margin-inline-start: 6px; color: #aaa; }
-.labBackdrop {
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  overflow: hidden;
-  pointer-events: none;
-  background: radial-gradient(ellipse at 50% 0%, #171719, #0b0b0c 64%, #09090b 90%);
-}
-.labBackdrop::before,
-.labBackdrop::after {
-  content: "";
-  position: absolute;
-  inset: -18%;
-}
-.labBackdrop::before {
-  background: radial-gradient(ellipse at 21% 30%, #cbcbcb16 0%, transparent 27%),
-    radial-gradient(ellipse at 80% 55%, #dddddd0e 0%, transparent 32%),
-    radial-gradient(ellipse at 43% 90%, #ffffff0e 0%, transparent 28%);
-  transform: translate3d(var(--light-shift, 0px), calc(var(--light-shift, 0px) * .4), 0);
-}
-.labBackdrop::after {
-  background: repeating-linear-gradient(122deg, transparent 0 63px, #ffffff18 64px, transparent 66px 127px);
-  opacity: .46;
-  transform: translate3d(var(--grid-shift, 0px), 0, 0);
-}
 .lab { width: min(100% - 32px, 1040px); margin-inline: auto; padding: 36px 0 64px; }
 .hero h1 { margin: 0; font-size: clamp(1.75rem, 4vw, 2.5rem); letter-spacing: -.035em; }
 .hero p { margin: 8px 0 0; color: #b7b7bb; line-height: 1.6; }
@@ -70,7 +46,7 @@
 .detail h2 { margin: 0 0 12px; font-size: 1.3rem; overflow-wrap: anywhere; }
 .details { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; margin: 20px 0; }
 .details dd { font-size: .86rem; }
-.actions, .audioActions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .convert {
   display: inline-flex; align-items: center; justify-content: center; gap: 9px;
   min-height: 42px; padding: 8px 13px;
@@ -96,38 +72,6 @@
   font: inherit; font-size: .875rem; cursor: pointer;
 }
 .sections button[aria-pressed="true"] { background: #2d2d31; color: #f2f2f3; }
-.audioPlayer { margin-top: 14px; padding: 13px; border: 1px solid #373739; border-radius: 10px; background: #19191b; }
-.audioTransport { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: start; gap: 13px; }
-.playPause {
-  display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%;
-  background: #f2f2f3; color: #18181b; font-weight: 800; cursor: pointer;
-}
-.playPause:active { transform: scale(.94); }
-.seekRail { position: relative; }
-.seekRail input {
-  display: block; appearance: none; width: 100%; height: 26px; margin: 0; cursor: pointer;
-  background: linear-gradient(to right, #f2f2f3 var(--played), #48484b var(--played)) center / 100% 6px no-repeat;
-}
-.seekRail input::-webkit-slider-thumb {
-  appearance: none; width: 14px; height: 14px; border-radius: 50%; background: #f2f2f3; border: 2px solid #909094;
-}
-.seekRail input::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: #f2f2f3; border: 2px solid #909094; }
-.loopMarker {
-  position: absolute; z-index: 1; pointer-events: none; top: 5px; left: var(--loop-point);
-  width: 3px; height: 8px; border-radius: 2px; background: #ffd797;
-}
-.seekTimes { display: flex; justify-content: space-between; color: #c9c9cc; font: .77rem ui-monospace, monospace; }
-.audioActions { margin-bottom: 5px; gap: 5px 8px; }
-.audioTags { flex: 1 1 9rem; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.audioTags, .loopInfo { font-size: .73rem; color: #d0d0d2; }
-button.loopInfo { border: 0; background: none; padding: 2px 0; cursor: pointer; font-variant-numeric: tabular-nums; }
-.loopInfo:hover:not(:disabled) { text-decoration: underline; }
-.audioToggle {
-  border: 1px solid #48484b; border-radius: 6px; padding: 4px 8px; background: transparent;
-  color: inherit; font: inherit; font-size: .8rem; cursor: pointer;
-}
-.audioToggle[aria-pressed="true"] { background: #353538; border-color: #9c9ca0; color: #f5f5f7; }
-.audioToggle:disabled, .playPause:disabled { opacity: .5; cursor: default; }
 .packWorkspace { min-width: 0; }
 .packDock {
   position: sticky; top: 8px; z-index: 2; margin-bottom: 12px; padding: 10px 13px;
@@ -149,15 +93,11 @@ button.loopInfo { border: 0; background: none; padding: 2px 0; cursor: pointer; 
 .packAudition label { display: grid; gap: 3px; min-width: 0; color: #d3d3d5; font-size: .77rem; }
 .auditionLabel { display: flex; align-items: center; justify-content: space-between; }
 .trackDrag { color: #dedee0; cursor: grab; line-height: 1; padding-inline: 6px; font-size: 1rem; }
-.packAudition:has(.compactPlayer) label { margin-bottom: 13px; }
+.packAudition:has(> div) label { margin-bottom: 13px; }
 .packAudition select {
   width: 100%; min-width: 0; min-height: 32px; border: 1px solid #48484b; border-radius: 6px;
   background: #131315; color: #f0f0f2; padding: 4px 6px; font: inherit; text-overflow: ellipsis;
 }
-.compactPlayer { min-width: 0; }
-.compactPlayer .audioTransport { grid-template-columns: 30px minmax(0, 1fr); align-items: center; gap: 9px; }
-.compactPlayer .playPause { width: 30px; height: 30px; }
-.compactPlayer .audioToggle { padding-block: 2px; }
 .trackFilters {
   display: flex; flex-wrap: wrap; gap: 6px 9px; align-items: center;
   min-width: 0; border: 0; padding: 0; margin: 9px 0 12px;
@@ -221,7 +161,7 @@ button.loopInfo { border: 0; background: none; padding: 2px 0; cursor: pointer; 
   .summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .packSlots { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .packAudition { grid-template-columns: minmax(0, 1fr); }
-  .packAudition:has(.compactPlayer) label { margin-bottom: 0; }
+  .packAudition:has(> div) label { margin-bottom: 0; }
   .packSlot select, .slotPlay { scroll-margin-top: 240px; }
 }
 @media (max-width: 380px) {
@@ -234,7 +174,5 @@ button.loopInfo { border: 0; background: none; padding: 2px 0; cursor: pointer; 
 @media (prefers-reduced-motion: reduce) {
   .track, .convert, .linkButton { transition: none; }
   .track:active, .convert:active { transform: none; }
-  .playPause:active { transform: none; }
   .ring, .toast, .skeleton span { animation: none; }
-  .labBackdrop::before, .labBackdrop::after { transform: none; }
 }

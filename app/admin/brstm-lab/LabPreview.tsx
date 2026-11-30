@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { loadLabPreview } from "@/lib/brstmLabClient";
 import type { LabAudio, LabTrack } from "@/lib/brstmLabTypes";
-import LabAudioPlayer from "./LabAudioPlayer";
+import BrstmAudioPlayer from "@/components/BrstmAudioPlayer";
 import styles from "./lab.module.css";
 
 export default function LabPreview({ revision, track, source, onToggleLap3, compact, autoPlay = true }: {
@@ -41,8 +41,8 @@ export default function LabPreview({ revision, track, source, onToggleLap3, comp
   }, [attempt, revision, router, source]);
 
   return <div>
-    <LabAudioPlayer key={current?.url || source.id} url={current?.url} source={source} track={track}
-      onToggleLap3={onToggleLap3} compact={compact} autoPlay={autoPlay} />
+    <BrstmAudioPlayer key={current?.url || source.id} url={current?.url} source={source} track={track}
+      onToggleLap3={onToggleLap3} compact={compact} autoPlay={autoPlay} lap3={source.variant === "lap3"} />
     {current && !current.url && <p className={styles.error} role="alert">
       試聴音源を読み込めませんでした。 <button className={styles.linkButton} type="button" onClick={() => retry(value => value + 1)}>再試行</button>
     </p>}

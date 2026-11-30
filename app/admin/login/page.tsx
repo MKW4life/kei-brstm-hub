@@ -3,6 +3,7 @@
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import SiteBackdrop from "@/components/SiteBackdrop";
 
 export default function AdminLoginPage() {
   const router = useRouter();
@@ -35,7 +36,8 @@ export default function AdminLoginPage() {
   }
 
   return (
-    <div className="page">
+    <div className="page hubPage">
+      <SiteBackdrop />
       <header className="header">
         <div className="headerInner">
           <a className="logoArea linkLogo" href="/">

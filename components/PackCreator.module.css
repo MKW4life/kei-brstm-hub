@@ -6,10 +6,11 @@
 
 .topGrid {
   display: grid;
-  grid-template-columns: minmax(480px, 540px) max-content;
+  grid-template-columns: minmax(250px, 28%) minmax(0, 1fr);
   gap: 22px;
   align-items: start;
-  justify-content: center;
+  max-width: 1450px;
+  margin-inline: auto;
 }
 
 .libraryPanel {
@@ -21,7 +22,7 @@
   padding: 16px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 16px;
-  background: rgba(255, 255, 255, 0.02);
+  background: #111113;
 }
 
 .panelHeader,
@@ -35,12 +36,6 @@
 .panelHeader h2,
 .workspaceHeader h2 {
   margin: 3px 0 0;
-}
-
-.eyebrow {
-  font-size: 9px;
-  letter-spacing: 0.24em;
-  opacity: 0.48;
 }
 
 .search {
@@ -190,35 +185,25 @@
 }
 
 .workspace {
-  width: max-content;
+  width: 100%;
   max-width: 100%;
   min-width: 0;
 }
 
 .workspaceHeader {
   margin-bottom: 16px;
-}
-
-.workspaceHeader p {
-  max-width: 660px;
-  margin: 6px 0 0;
-  font-size: 10px;
-  line-height: 1.6;
-  opacity: 0.5;
+  flex-wrap: wrap;
 }
 
 .saveArea {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
+  justify-content: flex-start;
   align-items: center;
   gap: 8px;
 }
 
-.saveArea span {
-  font-size: 10px;
-  opacity: 0.52;
-}
+.assignedFilter { display: inline-flex; align-items: center; gap: 5px; font-size: .8rem; color: #d4d4d8; }
 
 .saveButton,
 .resetButton {
@@ -235,9 +220,14 @@
 }
 
 .resetButton {
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: transparent;
+  border: 1px solid #48484b;
+  background: #242427;
   color: inherit;
+}
+.resetButton:hover:not(:disabled) { background: #39393d; border-color: #747478; }
+
+@media (min-width: 1151px) and (min-height: 501px) {
+  .creator[data-audition="true"] .libraryPanel { top: 146px; max-height: calc(100dvh - 158px); }
 }
 
 .saveButton:disabled,
@@ -283,15 +273,15 @@
 }
 
 .group {
-  width: max-content;
+  width: 100%;
   max-width: 100%;
   display: grid;
-  grid-template-columns: 118px minmax(0, max-content);
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   padding: 8px;
   border: 1px solid rgba(255, 255, 255, 0.09);
   border-radius: 14px;
-  background: rgba(255, 255, 255, 0.012);
+  background: #161618;
 }
 
 .groupLabel {
@@ -302,8 +292,8 @@
 }
 
 .groupLabel img {
-  width: 42px;
-  height: 42px;
+  width: 34px;
+  height: 34px;
   object-fit: contain;
 }
 
@@ -313,7 +303,7 @@
 }
 
 .groupLabel strong {
-  font-size: 10px;
+  font-size: .85rem;
 }
 
 .groupLabel small {
@@ -332,17 +322,17 @@
 
 .slotGrid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(145px, 185px));
-  justify-content: start;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 7px;
 }
 
 .slot {
+  min-width: 0;
   min-height: 70px;
   padding: 8px;
   border: 1px dashed rgba(255, 255, 255, 0.14);
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.018);
+  background: #202023;
   cursor: pointer;
   transition: border-color 0.15s ease, background 0.15s ease;
 }
@@ -353,7 +343,7 @@
 
 .slotFilled {
   border-style: solid;
-  background: rgba(255, 255, 255, 0.045);
+  background: #2e2e31;
 }
 
 .slotHeader {
@@ -455,7 +445,7 @@
 
 @media (max-width: 1150px) {
   .topGrid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     justify-content: stretch;
   }
 
@@ -477,8 +467,7 @@
   }
 
   .slotGrid {
-    grid-template-columns: repeat(2, minmax(145px, 185px));
-    justify-content: start;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

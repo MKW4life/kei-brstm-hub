@@ -1,0 +1,38 @@
+.audioPlayer { margin-top: 14px; padding: 13px; border: 1px solid #373739; border-radius: 10px; background: #19191b; }
+.audioTransport { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: start; gap: 13px; }
+.playPause {
+  display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%;
+  background: #f2f2f3; color: #18181b; font-weight: 800; cursor: pointer;
+}
+.playPause:active { transform: scale(.94); }
+.seekRail { position: relative; }
+.seekRail input {
+  display: block; appearance: none; width: 100%; height: 26px; margin: 0; cursor: pointer;
+  background: linear-gradient(to right, #f2f2f3 var(--played), #48484b var(--played)) center / 100% 6px no-repeat;
+}
+.seekRail input::-webkit-slider-thumb {
+  appearance: none; width: 14px; height: 14px; border-radius: 50%; background: #f2f2f3; border: 2px solid #909094;
+}
+.seekRail input::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: #f2f2f3; border: 2px solid #909094; }
+.loopMarker {
+  position: absolute; z-index: 1; pointer-events: none; top: 5px; left: var(--loop-point);
+  width: 3px; height: 8px; border-radius: 2px; background: #ffd797;
+}
+.seekTimes { display: flex; justify-content: space-between; color: #c9c9cc; font: .77rem ui-monospace, monospace; }
+.audioActions { display: flex; align-items: center; flex-wrap: wrap; margin-bottom: 5px; gap: 5px 8px; }
+.audioTags { flex: 1 1 9rem; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.audioTags, .loopInfo { font-size: .73rem; color: #d0d0d2; }
+button.loopInfo { border: 0; background: none; padding: 2px 0; cursor: pointer; font-variant-numeric: tabular-nums; }
+.loopInfo:hover:not(:disabled) { text-decoration: underline; }
+.audioToggle {
+  border: 1px solid #48484b; border-radius: 6px; padding: 4px 8px; background: transparent;
+  color: inherit; font: inherit; font-size: .8rem; cursor: pointer;
+}
+.audioToggle[aria-pressed="true"] { background: #353538; border-color: #9c9ca0; color: #f5f5f7; }
+.audioToggle:disabled, .playPause:disabled { opacity: .5; cursor: default; }
+.compactPlayer { min-width: 0; }
+.compactPlayer .audioTransport { grid-template-columns: 30px minmax(0, 1fr); align-items: center; gap: 9px; }
+.compactPlayer .playPause { width: 30px; height: 30px; }
+.compactPlayer .audioToggle { padding-block: 2px; }
+.error { color: #fabbc3; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) { .playPause:active { transform: none; } }

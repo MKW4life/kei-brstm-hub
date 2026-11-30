@@ -1,9 +1,9 @@
-import type { LabAudio } from "./brstmLabTypes";
+import type { BrstmStreamInfo } from "./hubOgg";
 import { validateBrstm } from "./packFiles";
 
 export async function convertLabOgg(
   ogg: ArrayBuffer,
-  source: LabAudio,
+  source: BrstmStreamInfo,
   onProgress: (value: number) => void,
   signal: AbortSignal,
 ) {
@@ -11,10 +11,16 @@ export async function convertLabOgg(
   const context = new OfflineAudioContext(source.channels, 1, source.sampleRate);
   const audio = await context.decodeAudioData(ogg);
   signal.throwIfAborted();
-  if (audio.length !== source.samples || audio.sampleRate !== source.sampleRate || audio.numberOfChannels !== source.channels) {
+  // Opus uses a 48 kHz timeline, so a resampler may round the last frame either way.
+  const rounding = source.codec === "opus" ? 1 : 0;
+  if (Math.abs(audio.length - source.samples) > rounding || audio.sampleRate !== source.sampleRate || audio.numberOfChannels !== source.channels) {
     throw new Error("OGGのサンプル数が元の音源と一致しません。");
   }
-  const channels = Array.from({ length: source.channels }, (_, channel) => audio.getChannelData(channel).slice());
+  const channels = Array.from({ length: source.channels }, (_, channel) => {
+    const pcm = new Float32Array(source.samples);
+    pcm.set(audio.getChannelData(channel).subarray(0, source.samples));
+    return pcm;
+  });
   return new Promise<ArrayBuffer>((resolve, reject) => {
     const worker = new Worker("/brstm-lab/conversion-worker.mjs", { type: "module" });
     function close() {

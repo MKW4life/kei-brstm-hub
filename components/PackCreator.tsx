@@ -1,8 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from "react";
-import { packFiles,lap3OutputName,validateBrstm } from "@/lib/packFiles";
-import { allGroups, assignmentKey, battleGroups, optionGroups, raceGroups, type Slot, type SlotGroup } from "@/lib/packSlots";
+import { packFiles, lap3OutputName } from "@/lib/packFiles";
+import { assignmentKey, battleGroups, optionGroups, raceGroups, type Slot, type SlotGroup } from "@/lib/packSlots";
+import { extraSceneGroups, labPackGroups as allGroups } from "@/lib/brstmLabSlots";
+import { getHubOggSource, type HubOggCatalog } from "@/lib/hubOgg";
+import { getHubBrstm } from "@/lib/hubOggClient";
 import { createStoredZip, type ZipEntry } from "@/lib/simpleZip";
 import TagSearchInput, { type TagSuggestion } from "@/components/TagSearchInput";
 import styles from "./PackCreator.module.css";
@@ -36,8 +39,9 @@ function brstmForVersion(track: PackTrack, version: Lap3Version) {
   return version === "lap3" ? track.brstm_lap3_url : track.brstm_url;
 }
 
-function previewForVersion(track: PackTrack, version: Lap3Version) {
-  return version === "lap3" ? track.preview_lap3_url : track.preview_url;
+function previewForVersion(track: PackTrack, version: Lap3Version, catalog: HubOggCatalog) {
+  const original = brstmForVersion(track, version);
+  return getHubOggSource(catalog, original)?.url ?? (version === "lap3" ? track.preview_lap3_url : track.preview_url);
 }
 
 type TagDefinition = {
@@ -97,6 +101,7 @@ export default function PackCreator({
   tagDefinitions,
   language,
   volume,
+  oggCatalog,
   playingKey,
   onPreview,
 }: {
@@ -104,10 +109,11 @@ export default function PackCreator({
   tagDefinitions: TagDefinition[];
   language: "ja" | "en";
   volume: number;
+  oggCatalog: HubOggCatalog;
   playingKey: string | null;
   onPreview: (
     track: PackTrack,
-    previewUrl: string,
+    version: Lap3Version,
     label: string
   ) => void;
 }) {
@@ -123,6 +129,7 @@ export default function PackCreator({
   const [tagQuery, setTagQuery] = useState("");
   const [tagMatchMode, setTagMatchMode] = useState<"all" | "any">("all");
   const [loopOnly, setLoopOnly] = useState(false);
+  const [assignedOnly, setAssignedOnly] = useState(false);
   const [bothVersionsOnly, setBothVersionsOnly] = useState(false);
   const [trackSort, setTrackSort] = useState<TrackSort>("titleAsc");
   const [selectedTrackId, setSelectedTrackId] = useState<number | null>(null);
@@ -474,6 +481,7 @@ export default function PackCreator({
       }
 
       const entries: ZipEntry[] = [];
+      const prepared = new Map<string, Uint8Array>();
 
       for (let index = 0; index < downloadJobs.length; index += 1) {
         const job = downloadJobs[index];
@@ -484,16 +492,17 @@ export default function PackCreator({
           } ${index + 1}/${downloadJobs.length}: ${job.name}`
         );
 
-        const response = await fetch(job.url);
-
-        if (!response.ok) {
-          throw new Error(
-            `${job.sourceLabel}: HTTP ${response.status}`
-          );
+        let bytes = prepared.get(job.url);
+        if (!bytes) {
+          try {
+            bytes = await getHubBrstm(job.url, oggCatalog, fraction => setProgress(
+              `${language === "ja" ? "変換中" : "Converting"} ${index + 1}/${downloadJobs.length}: ${job.name} · ${Math.round(fraction * 100)}%`
+            ));
+          } catch (error) {
+            throw new Error(`${job.sourceLabel}: ${error instanceof Error ? error.message : job.name}`);
+          }
+          prepared.set(job.url, bytes);
         }
-
-        const bytes=new Uint8Array(await response.arrayBuffer());
-        try{validateBrstm(bytes);}catch{throw new Error(`${job.name}: BRSTM音源を取得できませんでした / Invalid BRSTM audio`);}
         entries.push({name:job.name,data:bytes});
       }
 
@@ -537,7 +546,7 @@ export default function PackCreator({
     const lap3Version = override?.version ?? "lap3";
     const missingLap3 = Boolean(track && slot.supportsLap3 && (!lap3Track || !brstmForVersion(lap3Track, lap3Version)));
     const isShared = Boolean(slot.assignmentKey);
-    const lap3PreviewUrl = lap3Track ? previewForVersion(lap3Track, lap3Version) : "";
+    const lap3PreviewUrl = lap3Track ? previewForVersion(lap3Track, lap3Version, oggCatalog) : "";
 
     return (
       <div
@@ -587,13 +596,13 @@ export default function PackCreator({
                 <div className={styles.assignedTitle}>{displayTrackTitle(track, language)}</div>
               </div>
               <div className={styles.assignedActions}>
-                {track.preview_url && (
+                {previewForVersion(track, "normal", oggCatalog) && (
                   <button
                     type="button"
                     aria-label={language === "ja" ? "通常版を試聴" : "Preview regular version"}
                     onClick={(event) => {
                       event.stopPropagation();
-                      onPreview(track, track.preview_url, `pack-${slot.id}`);
+                      onPreview(track, "normal", `pack-${slot.id}`);
                     }}
                   >
                     {playingKey === `${track.id}-pack-${slot.id}` ? "■" : "▶"}
@@ -628,7 +637,7 @@ export default function PackCreator({
                           aria-label={language === "ja" ? "3周目の曲を試聴" : "Preview final lap"}
                           onClick={(event) => {
                             event.stopPropagation();
-                            onPreview(lap3Track, lap3PreviewUrl, `pack-lap3-slot-${key}-${lap3Version}`);
+                            onPreview(lap3Track, lap3Version, `pack-lap3-slot-${key}-${lap3Version}`);
                           }}
                         >
                           {playingKey === `${lap3Track.id}-pack-lap3-slot-${key}-${lap3Version}` ? "■" : "▶"}
@@ -672,13 +681,15 @@ export default function PackCreator({
     );
   }
 
+  const displayedSlots = (group: SlotGroup) => assignedOnly ? group.slots.filter(slot => assignments[assignmentKey(slot)] != null) : group.slots;
+  const visibleGroups = (groups: SlotGroup[]) => assignedOnly ? groups.filter(group => displayedSlots(group).length) : groups;
+
   return (
-    <section className={`library ${styles.creator}`}>
+    <section className={`library ${styles.creator}`} data-audition={!!playingKey}>
       <div className={styles.topGrid}>
         <aside className={styles.libraryPanel}>
           <div className={styles.panelHeader}>
             <div>
-              <div className={styles.eyebrow}>PACK CREATOR</div>
               <h2>{language === "ja" ? "曲を選ぶ" : "Choose tracks"}</h2>
             </div>
             <span>
@@ -818,12 +829,12 @@ export default function PackCreator({
                   </div>
                 </div>
 
-                {track.preview_url && (
+                {previewForVersion(track, "normal", oggCatalog) && (
                   <button
                     type="button"
                     onClick={(event) => {
                       event.stopPropagation();
-                      onPreview(track, track.preview_url, "pack-palette");
+                      onPreview(track, "normal", "pack-palette");
                     }}
                   >
                     {playingKey === `${track.id}-pack-palette`
@@ -839,42 +850,41 @@ export default function PackCreator({
         <div className={styles.workspace}>
           <div className={styles.workspaceHeader}>
             <div>
-              <div className={styles.eyebrow}>MARIO KART WII SLOTS</div>
               <h2>
                 {language === "ja"
-                  ? "ダウンロードするスロットを埋める"
-                  : "Fill the slots you want"}
+                  ? "収録先"
+                  : "Slots"}
               </h2>
-              <p>
-                {language === "ja"
-                  ? "空欄はZIPに含まれません。レース・バトルとも通常版とLap3／高速版を出力します。"
-                  : "Empty slots are excluded. Race and battle slots export both normal and final-lap / fast BRSTMs."}
-              </p>
             </div>
 
             <div className={styles.saveArea}>
-              <span>
-                {assignedKeys.length}{" "}
-                {language === "ja" ? "スロット設定" : "slots filled"}
-              </span>
+              <button className={styles.resetButton} type="button" onClick={() => {
+                try {
+                  localStorage.setItem(draftKey, JSON.stringify({ version: 1, assignments, lap3Overrides }));
+                  setDraftStatus(language === "ja" ? "このブラウザに作業を保存しました。" : "Draft saved in this browser.");
+                } catch {
+                  setDraftStatus(language === "ja" ? "作業を保存できませんでした。" : "Could not save the draft.");
+                }
+              }}>{language === "ja" ? "作業を保存" : "Save draft"}</button>
               <input ref={importInput} type="file" accept=".json,application/json" hidden onChange={importDraft} />
               <button className={styles.resetButton} type="button" onClick={exportDraft} disabled={building}>
-                {language === "ja" ? "編集データ保存" : "Export draft"}
+                {language === "ja" ? "作業ファイルを書き出す" : "Export draft"}
               </button>
               <button className={styles.resetButton} type="button" onClick={() => importInput.current?.click()} disabled={building}>
-                {language === "ja" ? "編集データ読込" : "Import draft"}
+                {language === "ja" ? "読み込む" : "Import draft"}
               </button>
               <button
                 className={styles.resetButton}
                 type="button"
                 onClick={() => {
+                  if (!window.confirm(language === "ja" ? "現在の割り当てをすべてクリアしますか？" : "Clear all assignments?")) return;
                   setAssignments({});
                   setLap3Overrides({});
                   setLap3EditorSlot(null);
                 }}
                 disabled={building || assignedKeys.length === 0}
               >
-                {language === "ja" ? "リセット" : "Reset"}
+                {language === "ja" ? "割り当てをクリア" : "Clear assignments"}
               </button>
               <button
                 className={styles.saveButton}
@@ -887,12 +897,16 @@ export default function PackCreator({
                     ? "作成中..."
                     : "Building..."
                   : language === "ja"
-                  ? "Packを保存"
-                  : "Save Pack"}
+                  ? "ZIPを作成して保存"
+                  : "Create ZIP"}
               </button>
             </div>
           </div>
 
+          <label className={styles.assignedFilter}><input type="checkbox" checked={assignedOnly}
+            onChange={event => setAssignedOnly(event.target.checked)} />
+            {language === "ja" ? "割り当て済みだけ" : "Assigned only"}
+          </label>
           {draftStatus && <p role="status">{draftStatus}</p>}
           {packIssues.length > 0 && (
             <div role="alert" className={styles.error}>
@@ -905,12 +919,12 @@ export default function PackCreator({
             <pre className={styles.error}>{errorMessage}</pre>
           )}
 
-          <div className={styles.sectionTitle}>
+          {visibleGroups(raceGroups).length > 0 && <div className={styles.sectionTitle}>
             {language === "ja" ? "レースコース" : "Race Courses"}
-          </div>
+          </div>}
 
           <div className={styles.groups}>
-            {raceGroups.map((group) => (
+            {visibleGroups(raceGroups).map((group) => (
               <div className={styles.group} key={group.id}>
                 <div className={styles.groupLabel}>
                   {group.icon && (
@@ -927,18 +941,18 @@ export default function PackCreator({
                 </div>
 
                 <div className={styles.slotGrid}>
-                  {group.slots.map(renderSlot)}
+                  {displayedSlots(group).map(renderSlot)}
                 </div>
               </div>
             ))}
           </div>
 
-          <div className={styles.sectionTitle}>
+          {visibleGroups(battleGroups).length > 0 && <div className={styles.sectionTitle}>
             {language === "ja" ? "バトル" : "Battle"}
-          </div>
+          </div>}
 
           <div className={styles.groups}>
-            {battleGroups.map((group) => (
+            {visibleGroups(battleGroups).map((group) => (
               <div className={styles.group} key={group.id}>
                 <div className={styles.groupLabel}>
                   {group.icon && <img src={group.icon} alt="" />}
@@ -953,18 +967,18 @@ export default function PackCreator({
                 </div>
 
                 <div className={styles.slotGrid}>
-                  {group.slots.map(renderSlot)}
+                  {displayedSlots(group).map(renderSlot)}
                 </div>
               </div>
             ))}
           </div>
 
-          <div className={styles.sectionTitle}>
+          {visibleGroups(optionGroups).length > 0 && <div className={styles.sectionTitle}>
             {language === "ja" ? "オプション" : "Options"}
-          </div>
+          </div>}
 
           <div className={styles.groups}>
-            {optionGroups.map((group) => (
+            {visibleGroups(optionGroups).map((group) => (
               <div className={styles.group} key={group.id}>
                 <div className={styles.groupLabel}>
                   <div className={styles.toolIcon}>🔧</div>
@@ -979,8 +993,19 @@ export default function PackCreator({
                 </div>
 
                 <div className={styles.slotGrid}>
-                  {group.slots.map(renderSlot)}
+                  {displayedSlots(group).map(renderSlot)}
                 </div>
+              </div>
+            ))}
+          </div>
+          {visibleGroups(extraSceneGroups).length > 0 && <div className={styles.sectionTitle}>
+            {language === "ja" ? "その他のBGM・ファンファーレ" : "Other music & fanfares"}
+          </div>}
+          <div className={styles.groups}>
+            {visibleGroups(extraSceneGroups).map(group => (
+              <div className={styles.group} key={group.id}>
+                <div className={styles.groupLabel}><strong>{language === "ja" ? group.ja : group.en}</strong></div>
+                <div className={styles.slotGrid}>{displayedSlots(group).map(renderSlot)}</div>
               </div>
             ))}
           </div>
@@ -1034,7 +1059,7 @@ export default function PackCreator({
                       </button>
                       <div className={styles.lap3TrackPreviews}>
                         {(["normal", "lap3"] as const).map((version) => {
-                          const url = previewForVersion(track, version);
+                          const url = previewForVersion(track, version, oggCatalog);
                           const key = `${track.id}-pack-lap3-picker-${version}`;
                           return (
                             <button
@@ -1042,7 +1067,7 @@ export default function PackCreator({
                               type="button"
                               disabled={!url}
                               title={url ? (language === "ja" ? "試聴" : "Preview") : (language === "ja" ? "試聴なし" : "No preview")}
-                              onClick={() => { if (url) onPreview(track, url, `pack-lap3-picker-${version}`); }}
+                              onClick={() => { if (url) onPreview(track, version, `pack-lap3-picker-${version}`); }}
                             >
                               {playingKey === key ? "■" : "▶"} {version === "normal" ? "1–2" : "L3"}
                             </button>
@@ -1064,7 +1089,7 @@ export default function PackCreator({
                       {(["normal", "lap3"] as const).map((version) => {
                         const available = Boolean(brstmForVersion(lap3DraftTrack, version));
                         const selected = lap3DraftVersion === version;
-                        const previewUrl = previewForVersion(lap3DraftTrack, version);
+                        const previewUrl = previewForVersion(lap3DraftTrack, version, oggCatalog);
                         const previewLabel = `pack-lap3-picker-${version}`;
                         return (
                           <div className={`${styles.lap3VersionRow} ${selected ? styles.lap3VersionSelected : ""}`} key={version}>
@@ -1084,7 +1109,7 @@ export default function PackCreator({
                               type="button"
                               className={styles.lap3PreviewButton}
                               disabled={!previewUrl}
-                              onClick={() => { if (previewUrl) onPreview(lap3DraftTrack, previewUrl, previewLabel); }}
+                              onClick={() => { if (previewUrl) onPreview(lap3DraftTrack, version, previewLabel); }}
                             >
                               {playingKey === `${lap3DraftTrack.id}-${previewLabel}` ? "■" : "▶"} {language === "ja" ? "試聴" : "Preview"}
                             </button>

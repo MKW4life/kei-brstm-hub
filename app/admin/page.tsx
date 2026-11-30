@@ -8,6 +8,7 @@ import KeiProjectRail from "@/components/KeiProjectRail";
 import AdminTagPicker from "@/components/AdminTagPicker";
 import AdminBulkDelete from "@/components/AdminBulkDelete";
 import AdminStorageUsage from "@/components/AdminStorageUsage";
+import SiteBackdrop from "@/components/SiteBackdrop";
 import { parseUploadFilename } from "@/lib/uploadFilename";
 import { isPreviewExtension, uploadContentType } from "@/lib/audioFiles";
 import { validateBrstm } from "@/lib/packFiles";
@@ -2473,7 +2474,8 @@ export default function AdminPage() {
 
   if (checking) {
     return (
-      <div className="page">
+      <div className="page hubPage">
+        <SiteBackdrop />
         <main className="main">
           <div className="empty">ログイン確認中...</div>
         </main>
@@ -2482,7 +2484,8 @@ export default function AdminPage() {
   }
 
   return (
-    <div className="page">
+    <div className="page hubPage">
+      <SiteBackdrop />
       <KeiProjectRail showVolume={false} />
 
       <header className="header">
