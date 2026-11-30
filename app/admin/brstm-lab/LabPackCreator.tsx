@@ -1,0 +1,138 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { allGroups, assignmentKey, type Slot } from "@/lib/packSlots";
+import { getLabResource, labAudioEndpoint, saveLabBlob } from "@/lib/brstmLabClient";
+import { convertLabOgg } from "@/lib/brstmLabConvert";
+import { planLabPack, type LabAssignment } from "@/lib/brstmLabPack";
+import type { LabTrack } from "@/lib/brstmLabTypes";
+import { createStoredZip } from "@/lib/simpleZip";
+import styles from "./lab.module.css";
+
+export default function LabPackCreator({ tracks, onBusyChange }: {
+  tracks: LabTrack[];
+  onBusyChange: (busy: boolean) => void;
+}) {
+  const router = useRouter();
+  const [groupId, setGroupId] = useState(allGroups[0].id);
+  const [assignments, setAssignments] = useState<Record<string, LabAssignment>>({});
+  const [assignedOnly, setAssignedOnly] = useState(false);
+  const [building, setBuilding] = useState(false);
+  const [progress, setProgress] = useState<{ done: number; total: number; label: string } | null>(null);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const job = useRef<AbortController | null>(null);
+  useEffect(() => () => job.current?.abort(), []);
+
+  const sources = tracks.flatMap(track => track.versions.map(audio => ({ track, audio })));
+  const normalSources = sources.filter(item => item.audio.variant === "normal");
+  const group = allGroups.find(item => item.id === groupId) ?? allGroups[0];
+  const visibleSlots = group.slots.filter(slot => !assignedOnly || assignments[assignmentKey(slot)]?.normal);
+  const plan = planLabPack(assignments, sources.map(item => item.audio));
+
+  function chooseNormal(slot: Slot, id: string) {
+    const track = normalSources.find(item => item.audio.id === id)?.track;
+    const lap3 = track?.versions.find(audio => audio.variant === "lap3");
+    const key = assignmentKey(slot);
+    setAssignments(current => ({ ...current, [key]: { normal: id, lap3: slot.supportsLap3 ? lap3?.id : undefined } }));
+    setMessage("");
+    setError("");
+  }
+
+  async function download() {
+    if (job.current || !plan.jobs.length || plan.missing.length) return;
+    const controller = new AbortController();
+    job.current = controller;
+    setBuilding(true);
+    onBusyChange(true);
+    setMessage("");
+    setError("");
+    const queue = new Map(plan.jobs.map(item => [item.audio.id, item.audio]));
+    const converted = new Map<string, ArrayBuffer>();
+    try {
+      for (const [id, source] of queue) {
+        const track = sources.find(item => item.audio.id === id)?.track;
+        const label = `${track?.title ?? id} · ${source.variant === "normal" ? "通常版" : "Lap 3"}`;
+        setProgress({ done: converted.size, total: queue.size, label: `取得中 · ${label}` });
+        const response = await getLabResource(labAudioEndpoint(source), controller.signal);
+        if (!response || response.status === 401) { router.replace("/admin/login"); return; }
+        if (!response.ok) throw new Error(`${label}のOGGを取得できませんでした。`);
+        setProgress({ done: converted.size, total: queue.size, label: `変換中 · ${label}` });
+        const bytes = await convertLabOgg(await response.arrayBuffer(), source,
+          fraction => setProgress({ done: converted.size + fraction, total: queue.size, label: `変換中 · ${label}` }), controller.signal);
+        converted.set(id, bytes);
+      }
+      controller.signal.throwIfAborted();
+      const zip = createStoredZip(plan.jobs.map(item => ({ name: item.name, data: converted.get(item.audio.id)! })));
+      saveLabBlob(zip, "Kei_BRSTM_Test_Pack.zip");
+      setMessage(`ZIPのダウンロードを開始しました（${plan.jobs.length}ファイル）`);
+    } catch (cause) {
+      if (controller.signal.aborted) setMessage("パック作成を中止しました。");
+      else setError(cause instanceof Error ? cause.message : "パックを作成できませんでした。");
+    } finally {
+      job.current = null;
+      setBuilding(false);
+      onBusyChange(false);
+      setProgress(null);
+    }
+  }
+
+  return <div className={styles.packWorkspace}>
+    <div className={styles.detail}>
+      <div className={styles.packToolbar}>
+        <label>コース・ステージ<select value={groupId} onChange={event => setGroupId(event.target.value)}>
+          {allGroups.map(item => <option key={item.id} value={item.id}>{item.ja}</option>)}
+        </select></label>
+        <label className={styles.assignedToggle}><input type="checkbox" checked={assignedOnly}
+          onChange={event => setAssignedOnly(event.target.checked)} /> 割り当て済みだけ</label>
+      </div>
+      <div className={styles.packRows}>
+        {visibleSlots.map(slot => {
+          const key = assignmentKey(slot);
+          const set = assignments[key];
+          return <div className={styles.packRow} key={slot.id}>
+            <div><strong>{slot.ja}</strong>{slot.assignmentKey && <small>共通スロット</small>}</div>
+            <label>通常版<select aria-label={`${slot.ja}の通常版`} value={set?.normal ?? ""} disabled={building}
+              onChange={event => chooseNormal(slot, event.target.value)}>
+              <option value="">未設定</option>
+              {normalSources.map(({ track, audio }) => <option key={audio.id} value={audio.id}>{track.title}</option>)}
+            </select></label>
+            {slot.supportsLap3 && <label>Lap 3<select aria-label={`${slot.ja}のLap 3`} value={set?.lap3 ?? ""}
+              disabled={!set?.normal || building} onChange={event => {
+                setAssignments(current => ({ ...current, [key]: { ...current[key], lap3: event.target.value } }));
+                setMessage("");
+                setError("");
+              }}>
+              <option value="">未設定</option>
+              {sources.map(({ track, audio }) => <option key={audio.id} value={audio.id}>
+                {track.title} · {audio.variant === "normal" ? "通常版" : "Lap 3"}
+              </option>)}
+            </select></label>}
+          </div>;
+        })}
+        {!visibleSlots.length && <p className={styles.packHint}>このグループに割り当て済みの曲はありません。</p>}
+      </div>
+    </div>
+    <aside className={`${styles.detail} ${styles.packSummary}`}>
+      <h2>パックの内容</h2>
+      <p className={styles.packHint}>{plan.assigned}枠 · {plan.jobs.length}ファイル</p>
+      {plan.jobs.length > 0 && <ul className={styles.packFileList}>{plan.jobs.map(item => <li key={item.name}>{item.name}</li>)}</ul>}
+      {plan.missing.length > 0 && <p className={styles.error} role="status">音源が未設定の枠: {plan.missing.join("、")}</p>}
+      <div className={styles.actions}>
+        <button type="button" className={styles.convert} disabled={building || !plan.jobs.length || !!plan.missing.length}
+          onClick={() => void download()}>
+          <span aria-hidden="true" className={building ? styles.ring : styles.convertIcon}>{building ? "" : "↓"}</span>
+          {building ? "パック作成中…" : "ZIPを作成して保存"}
+        </button>
+        {building && <button type="button" className="secondaryButton" onClick={() => job.current?.abort()}>中止</button>}
+      </div>
+      {progress && <>
+        <progress className={styles.progress} value={progress.done} max={progress.total} aria-label="パック作成の進捗" />
+        <p className={styles.packHint} role="status">{progress.label}</p>
+      </>}
+      {message && <p role="status">{message}</p>}
+      {error && <p className={styles.error} role="alert">{error}</p>}
+    </aside>
+  </div>;
+}

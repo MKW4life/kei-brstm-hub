@@ -3,29 +3,16 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { supabase } from "@/lib/supabase";
+import { getLabResource, labAudioEndpoint, labEndpoint, saveLabBlob } from "@/lib/brstmLabClient";
 import { convertLabOgg } from "@/lib/brstmLabConvert";
 import type { LabAudio, LabManifest } from "@/lib/brstmLabTypes";
+import LabAudioPlayer from "./LabAudioPlayer";
+import LabPackCreator from "./LabPackCreator";
 import styles from "./lab.module.css";
 
-const endpoint = "/api/admin/brstm-lab";
 const size = (bytes: number) => `${(bytes / 1_000_000).toFixed(2)} MB`;
 const seconds = (value: number) => `${value.toFixed(2)} 秒`;
 const versionLabel = (version: LabAudio) => version.variant === "normal" ? "通常版" : "Lap 3";
-const audioEndpoint = (version: LabAudio) => `${endpoint}?audio=${encodeURIComponent(version.id)}`;
-
-async function getLabResource(url: string, signal?: AbortSignal) {
-  const { data } = await supabase.auth.getSession();
-  if (!data.session) return null;
-  return fetch(url, { headers: { Authorization: `Bearer ${data.session.access_token}` }, signal, cache: "no-store" });
-}
-
-function saveFile(url: string, filename: string) {
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.click();
-}
 
 function saveLoopInfo(version: LabAudio) {
   const info = {
@@ -36,9 +23,7 @@ function saveLoopInfo(version: LabAudio) {
     loop_end_sample_exclusive: version.samples,
   };
   const blob = new Blob([JSON.stringify(info, null, 2)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  saveFile(url, `${version.id}.metadata.json`);
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  saveLabBlob(blob, `${version.id}.metadata.json`);
 }
 
 export default function BrstmLabPage() {
@@ -52,8 +37,9 @@ export default function BrstmLabPage() {
   const [variant, setVariant] = useState<LabAudio["variant"]>("normal");
   const [status, setStatus] = useState<{ phase: "reading" | "running" | "done" | "error"; progress?: number; message?: string } | null>(null);
   const [toast, setToast] = useState("");
+  const [section, setSection] = useState<"tracks" | "pack">("tracks");
+  const [packBusy, setPackBusy] = useState(false);
   const conversion = useRef<AbortController | null>(null);
-  const preview = useRef<HTMLAudioElement>(null);
   const previewBlob = useRef<{ id: string; blob: Blob } | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -61,7 +47,7 @@ export default function BrstmLabPage() {
     const controller = new AbortController();
     void (async () => {
       try {
-        const response = await getLabResource(endpoint, controller.signal);
+        const response = await getLabResource(labEndpoint, controller.signal);
         if (!response || response.status === 401) { router.replace("/admin/login"); return; }
         if (!response.ok) throw new Error("テスト曲一覧を読み込めませんでした。");
         const result: LabManifest = await response.json();
@@ -79,7 +65,7 @@ export default function BrstmLabPage() {
     let objectUrl = "";
     void (async () => {
       try {
-        const response = await getLabResource(audioEndpoint(chosen), controller.signal);
+        const response = await getLabResource(labAudioEndpoint(chosen), controller.signal);
         if (!response || response.status === 401) { router.replace("/admin/login"); return; }
         if (!response.ok) throw new Error("Audio unavailable");
         const blob = await response.blob();
@@ -115,7 +101,7 @@ export default function BrstmLabPage() {
 
   function loadAudio(version: LabAudio) {
     if (chosen?.id === version.id && audioUrl) {
-      void preview.current?.play().catch(() => {});
+      closeAudio();
       return;
     }
     setAudioUrl("");
@@ -123,10 +109,14 @@ export default function BrstmLabPage() {
     setChosen({ ...version });
   }
 
-  function resetSelection() {
+  function closeAudio() {
     setChosen(null);
     setAudioUrl("");
     setAudioError("");
+  }
+
+  function resetSelection() {
+    closeAudio();
     setStatus(null);
   }
 
@@ -138,7 +128,7 @@ export default function BrstmLabPage() {
     try {
       let blob = previewBlob.current?.id === version.id ? previewBlob.current.blob : null;
       if (!blob) {
-        const response = await getLabResource(audioEndpoint(version), controller.signal);
+        const response = await getLabResource(labAudioEndpoint(version), controller.signal);
         if (!response || response.status === 401) { router.replace("/admin/login"); return; }
         if (!response.ok) throw new Error("OGGを取得できませんでした。");
         blob = await response.blob();
@@ -147,9 +137,7 @@ export default function BrstmLabPage() {
       setStatus({ phase: "running", progress: 0 });
       const bytes = await convertLabOgg(await blob.arrayBuffer(), version,
         progress => setStatus({ phase: "running", progress }), controller.signal);
-      const url = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
-      saveFile(url, `${version.id}.brstm`);
-      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      saveLabBlob(new Blob([bytes], { type: "application/octet-stream" }), `${version.id}.brstm`);
       setStatus({ phase: "done" });
       setToast("BRSTMのダウンロードを開始しました");
       if (toastTimer.current) clearTimeout(toastTimer.current);
@@ -187,7 +175,14 @@ export default function BrstmLabPage() {
               <div><dt>フル尺OGG</dt><dd>{size(oggBytes)}</dd></div>
               <div><dt>元音源と比べた容量</dt><dd>{saving >= 0 ? `${saving}%削減` : `${-saving}%増加`}</dd></div>
             </dl>
-            <div className={styles.workspace}>
+            <div className={styles.sections} role="group" aria-label="テストする機能">
+              <button type="button" aria-pressed={section === "tracks"} disabled={packBusy}
+                onClick={() => setSection("tracks")}>試聴・単体変換</button>
+              <button type="button" aria-pressed={section === "pack"} disabled={working}
+                onClick={() => { closeAudio(); setSection("pack"); }}>パック作成</button>
+            </div>
+            <div hidden={section !== "pack"}><LabPackCreator tracks={manifest.tracks} onBusyChange={setPackBusy} /></div>
+            <div hidden={section !== "tracks"}><div className={styles.workspace}>
               <div className={styles.library}>
                 <h2>テスト曲</h2>
                 {manifest.tracks.map(item => (
@@ -218,20 +213,17 @@ export default function BrstmLabPage() {
                     </button>
                     {working && <button type="button" className="secondaryButton" onClick={() => conversion.current?.abort()}>中止</button>}
                     <button type="button" className="secondaryButton" disabled={!!chosen && !audioUrl && !audioError}
-                      onClick={() => loadAudio(version)}>OGGを試聴</button>
+                      onClick={() => loadAudio(version)}>{audioUrl ? "試聴を閉じる" : "OGGを試聴"}</button>
                   </div>
                   {status?.phase === "running" && <progress className={styles.progress} max={1} value={status.progress} aria-label="チャンネル変換の進捗" />}
                   {status?.phase === "error" && <p className={styles.error} role="alert">{status.message}</p>}
                   {chosen && (audioError ? <p className={styles.error} role="alert">{audioError}</p> : audioUrl
-                    ? <div className={styles.player}>
-                      <audio ref={preview} controls autoPlay src={audioUrl} aria-label={`${track.title} ${versionLabel(version)}`} />
-                      <button type="button" className="secondaryButton" onClick={() => saveFile(audioUrl, `${version.id}.ogg`)}>OGGを保存</button>
-                    </div>
+                    ? <LabAudioPlayer key={audioUrl} url={audioUrl} source={version} title={`${track.title} ${versionLabel(version)}`} />
                     : <p role="status">OGGを読み込み中…</p>)}
                   <button type="button" className={styles.linkButton} onClick={() => saveLoopInfo(version)}>ループ情報 JSON</button>
                 </article>
               )}
-            </div>
+            </div></div>
           </>}
         </section>
       </main>
