@@ -10,7 +10,12 @@ function elapsed(value: number) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-export default function LabAudioPlayer({ url, source, title }: { url: string; source: LabAudio; title: string }) {
+export default function LabAudioPlayer({ url, source, title, compact = false }: {
+  url: string;
+  source: LabAudio;
+  title: string;
+  compact?: boolean;
+}) {
   const audio = useRef<HTMLAudioElement>(null);
   const duration = source.samples / source.sampleRate;
   const loopStart = source.loopStart === null ? null : source.loopStart / source.sampleRate;
@@ -35,7 +40,7 @@ export default function LabAudioPlayer({ url, source, title }: { url: string; so
     void audio.current.play().catch(() => setError("再生できませんでした。もう一度お試しください。"));
   }
 
-  return <div className={styles.audioPlayer}>
+  return <div className={compact ? styles.compactPlayer : styles.audioPlayer}>
     <audio ref={audio} preload="auto" autoPlay src={url} aria-label={title}
       onTimeUpdate={event => setPosition(Math.min(event.currentTarget.currentTime, duration))}
       onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
@@ -56,14 +61,14 @@ export default function LabAudioPlayer({ url, source, title }: { url: string; so
         <div className={styles.seekTimes}><span>{elapsed(position)}</span><span>{elapsed(duration)}</span></div>
       </div>
     </div>
-    <div className={styles.audioActions}>
+    {(!compact || loopStart !== null) && <div className={styles.audioActions}>
       {loopStart !== null && <>
         <button type="button" className={styles.linkButton} onClick={() => seek(loopStart)}>ループ開始 {elapsed(loopStart)} へ</button>
         <button type="button" className={styles.audioToggle} aria-pressed={looping}
           onClick={() => setLooping(value => !value)}>ループ試聴</button>
       </>}
-      <button type="button" className={styles.linkButton} onClick={() => saveLabFile(url, `${source.id}.ogg`)}>OGGを保存</button>
-    </div>
+      {!compact && <button type="button" className={styles.linkButton} onClick={() => saveLabFile(url, `${source.id}.ogg`)}>OGGを保存</button>}
+    </div>}
     {error && <p className={styles.error} role="alert">{error}</p>}
   </div>;
 }

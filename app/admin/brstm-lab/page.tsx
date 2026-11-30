@@ -152,7 +152,8 @@ export default function BrstmLabPage() {
   }
 
   return (
-    <div className="page">
+    <div className={`page ${styles.labPage}`}>
+      <div className={styles.labBackdrop} aria-hidden="true" />
       <header className="header"><div className="headerInner">
         <Link href="/admin" className="logoArea linkLogo">Kei BRSTM Hub</Link>
         <Link href="/admin" className="secondaryButton linkButton">管理画面へ戻る</Link>
@@ -181,7 +182,8 @@ export default function BrstmLabPage() {
               <button type="button" aria-pressed={section === "pack"} disabled={working}
                 onClick={() => { closeAudio(); setSection("pack"); }}>パック作成</button>
             </div>
-            <div hidden={section !== "pack"}><LabPackCreator tracks={manifest.tracks} onBusyChange={setPackBusy} /></div>
+            <div hidden={section !== "pack"}><LabPackCreator tracks={manifest.tracks}
+              active={section === "pack"} onBusyChange={setPackBusy} /></div>
             <div hidden={section !== "tracks"}><div className={styles.workspace}>
               <div className={styles.library}>
                 <h2>テスト曲</h2>

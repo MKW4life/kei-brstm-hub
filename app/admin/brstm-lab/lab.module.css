@@ -1,3 +1,31 @@
+.labPage { isolation: isolate; }
+.labBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 0%, #21172f, #0b0912 64%, #09090b 90%);
+}
+.labBackdrop::before,
+.labBackdrop::after {
+  content: "";
+  position: absolute;
+  inset: -18%;
+}
+.labBackdrop::before {
+  background: radial-gradient(ellipse at 21% 30%, #733ad447 0%, transparent 27%),
+    radial-gradient(ellipse at 80% 55%, #165dd742 0%, transparent 32%),
+    radial-gradient(ellipse at 43% 90%, #bb459230 0%, transparent 28%);
+  animation: light-drift 15s ease-in-out infinite alternate;
+}
+.labBackdrop::after {
+  background: repeating-linear-gradient(122deg, transparent 0 63px, #b697ff20 64px, transparent 66px 127px);
+  opacity: .46;
+  animation: light-sweep 19s linear infinite;
+}
+@keyframes light-drift { from { transform: translate3d(-5%, -3%, 0); } to { transform: translate3d(5%, 4%, 0) scale(1.14); } }
+@keyframes light-sweep { to { transform: translate3d(150px, 0, 0); } }
 .lab { width: min(100% - 32px, 1040px); margin-inline: auto; padding: 36px 0 64px; }
 .hero h1 { margin: 0; font-size: clamp(1.75rem, 4vw, 2.5rem); letter-spacing: -.035em; }
 .hero p { margin: 8px 0 0; color: #b9b9c4; line-height: 1.6; }
@@ -93,11 +121,31 @@
   color: inherit; font: inherit; font-size: .8rem; cursor: pointer;
 }
 .audioToggle[aria-pressed="true"] { background: #46335e; border-color: #ab90d7; color: #f0e7ff; }
-.packWorkspace {
-  display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 24%);
-  grid-template-areas: "overview summary"; align-items: start; gap: 14px;
+.packWorkspace { min-width: 0; }
+.packDock {
+  position: sticky; top: 8px; z-index: 2; margin-bottom: 12px; padding: 10px 13px;
+  border: 1px solid #58446d; border-radius: 12px; background: #1c1527;
+  box-shadow: 0 6px 24px #08060fcc;
 }
-.packOverview { grid-area: overview; padding: clamp(10px, 2vw, 18px); }
+.packDock p { margin: 6px 0 0; font-size: .82rem; }
+.packDock .saveDraft { min-height: 42px; border-color: #5b4a73; color: #f0e7fb; background: #2a2138; }
+.packDock .saveDraft:hover { background: #3a2d50; }
+.packDock .convert:disabled:not(:has(.ring)) { opacity: .55; cursor: default; }
+.packAudition {
+  display: grid; grid-template-columns: minmax(165px, 310px) minmax(0, 1fr);
+  gap: 8px 14px; align-items: center; margin-top: 8px;
+}
+.packAudition label { display: grid; gap: 3px; min-width: 0; color: #d3cadf; font-size: .77rem; }
+.packAudition select {
+  width: 100%; min-width: 0; min-height: 32px; border: 1px solid #5b4a73; border-radius: 6px;
+  background: #15101e; color: #f4eefb; padding: 4px 6px; font: inherit; text-overflow: ellipsis;
+}
+.compactPlayer { min-width: 0; }
+.compactPlayer .audioTransport { grid-template-columns: 30px minmax(0, 1fr); align-items: center; gap: 9px; }
+.compactPlayer .playPause { width: 30px; height: 30px; }
+.compactPlayer .audioActions { margin-top: 3px; }
+.compactPlayer .audioToggle { padding-block: 2px; }
+.packOverview { padding: clamp(10px, 2vw, 18px); }
 .packToolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .packToolbar h2 { margin: 0; }
 .assignedToggle { display: flex; align-items: center; gap: 5px; font-size: .8rem; color: #c4c0ce; cursor: pointer; }
@@ -124,37 +172,46 @@
 }
 .packSlot small { color: #c4b5d6; font-size: .65rem; line-height: 1.2; }
 .packSlotFile { color: #c4b5d6; font: .67rem/1.25 ui-monospace, monospace; overflow-wrap: anywhere; }
-.packSlot label { display: grid; grid-template-columns: 3.2em minmax(0, 1fr); align-items: center; gap: 3px; color: #d3cadf; font-size: .71rem; }
+.slotPicker { display: grid; grid-template-columns: minmax(0, 1fr) 29px; align-items: center; gap: 4px; }
+.packSlot label { display: grid; grid-template-columns: 3.2em minmax(0, 1fr); align-items: center; gap: 3px; min-width: 0; color: #d3cadf; font-size: .71rem; }
 .packSlot select {
   min-width: 0; width: 100%; min-height: 29px; border: 1px solid #544661; border-radius: 5px;
   background: #191420; color: #f4eefb; padding: 3px; font: inherit; text-overflow: ellipsis;
+  scroll-margin-top: 170px;
 }
 .packSlot select:disabled { opacity: .6; }
-.packSummary { grid-area: summary; position: sticky; top: 14px; padding: 17px; }
-.packSummary .convert:disabled:not(:has(.ring)) { opacity: .55; cursor: default; }
-.packHint { font-size: .83rem; color: #c4c0ce; }
-.packFileList {
-  max-height: 160px; overflow: auto; padding-left: 19px; color: #ded2ed;
-  font: .76rem / 1.6 ui-monospace, monospace; overflow-wrap: anywhere;
+.packSlot select[aria-invalid="true"] { border-color: #cd9871; }
+.slotPlay {
+  width: 29px; min-height: 29px; border: 1px solid #5b4a73; border-radius: 5px; background: #352747;
+  color: #eee4ff; cursor: pointer; font-size: .64rem; scroll-margin-top: 170px;
 }
+.slotPlay:hover:not(:disabled) { background: #5a3d79; }
+.slotPlay:disabled { opacity: .4; cursor: default; }
+.packHint { font-size: .83rem; color: #c4c0ce; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes pulse { from { opacity: .5; } to { opacity: 1; } }
 @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @media (max-width: 965px) {
   .battleSlots { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
-@media (max-width: 820px) {
-  .packWorkspace { grid-template-columns: minmax(0, 1fr); grid-template-areas: "summary" "overview"; }
-  .packSummary { position: static; }
-}
 @media (max-width: 660px) {
   .workspace { grid-template-columns: minmax(0, 1fr); }
   .summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .packSlots { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .packAudition { grid-template-columns: minmax(0, 1fr); }
+  .packSlot select, .slotPlay { scroll-margin-top: 218px; }
+}
+@media (max-width: 380px) {
+  .packSlots { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-height: 500px) {
+  .packDock { position: static; }
+  .packSlot select, .slotPlay { scroll-margin-top: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   .track, .versions button, .convert, .linkButton { transition: none; }
   .track:active, .versions button:active, .convert:active { transform: none; }
   .playPause:active { transform: none; }
   .ring, .toast, .skeleton span { animation: none; }
+  .labBackdrop::before, .labBackdrop::after { animation: none; }
 }
