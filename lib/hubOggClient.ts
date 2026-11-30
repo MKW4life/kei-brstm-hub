@@ -5,8 +5,8 @@ import { validateBrstm } from "./packFiles";
 export async function getHubOggCatalog(signal: AbortSignal) {
   const response = await fetch("/api/ogg-catalog", { signal });
   if (!response.ok) return {};
-  const result: { entries?: HubOggCatalog } = await response.json();
-  return result.entries ?? {};
+  const result: { entries?: HubOggCatalog; previews?: HubOggCatalog } = await response.json();
+  return { ...result.previews, ...result.entries };
 }
 
 export async function convertHubOgg(source: HubOggSource, progress: (fraction: number) => void,
@@ -20,7 +20,7 @@ export async function convertHubOgg(source: HubOggSource, progress: (fraction: n
 
 export async function getHubBrstm(url: string, catalog: HubOggCatalog, progress: (fraction: number) => void) {
   const source = getHubOggSource(catalog, url);
-  if (source) {
+  if (source && !source.previewOnly) {
     try { return new Uint8Array(await convertHubOgg(source, progress)); }
     catch (error) { console.warn("Using original BRSTM after OGG conversion failed", error); }
   }

@@ -35,13 +35,13 @@ function run(program, args, input) {
 
 const ffmpeg = (args, input) => run("ffmpeg", ["-hide_banner", "-v", "error", ...args], input);
 
-async function decodeLegacyBrstm(bytes) {
+async function decodeLegacyBrstm(bytes, stereoOnly = false) {
   const decoder = process.env.KEI_VGMSTREAM_CLI || "vgmstream-cli";
   const folder = await mkdtemp(join(tmpdir(), "kei-hub-brstm-"));
   const name = join(folder, "track.brstm");
   try {
     await writeFile(name, bytes, { flag: "wx" });
-    return await run(decoder, ["-i", "-p", name]);
+    return await run(decoder, ["-i", "-p", ...(stereoOnly ? ["-2", "0"] : []), name]);
   } finally {
     await unlink(name).catch(() => {});
     await rmdir(folder);
@@ -75,8 +75,8 @@ function inspect(bytes) {
   const sampleRate = bytes.readUInt16BE(stream + 4);
   const samples = bytes.readUInt32BE(stream + 12);
   const loopStart = bytes[stream + 1] === 0 ? null : bytes.readUInt32BE(stream + 8);
-  if (![1, 2].includes(channels) || sampleRate < 8_000 || !samples || (loopStart !== null && loopStart >= samples)) {
-    throw new Error("Unsupported channels, sample rate or loop for browser BRSTM export");
+  if (!channels || sampleRate < 8_000 || !samples || (loopStart !== null && loopStart >= samples)) {
+    throw new Error("Unsupported BRSTM sample rate or loop");
   }
   return { channels, sampleRate, samples, loopStart };
 }
@@ -89,6 +89,8 @@ if (error || !data?.length) throw new Error("Could not list published tracks");
 if (data.length >= 1000) throw new Error("Catalog query needs pagination before converting 1000 tracks");
 let used = [...objects.values()].reduce((total, item) => total + (item.Size ?? 0), 0);
 const index = objects.has(indexKey) ? JSON.parse((await read(indexKey)).toString("utf8")) : { version: 1, entries: {} };
+index.previews ??= {};
+const lookup = url => index.entries[url] ?? index.previews[url];
 const sources = new Map();
 for (const track of data) {
   for (const value of [track.brstm_url, track.brstm_lap3_url]) {
@@ -110,7 +112,7 @@ for (const [url, key] of sources) {
   jobs.set(fingerprint, group);
 }
 
-const queue = [...jobs.values()].filter(group => group.urls.some(url => !index.entries[url]));
+const queue = [...jobs.values()].filter(group => group.urls.some(url => !lookup(url)));
 let cursor = 0;
 let stored = 0;
 let converted = 0;
@@ -118,15 +120,18 @@ let capped = false;
 const batchSize = 36;
 
 async function convert(group) {
-  const existing = group.urls.map(url => index.entries[url]).find(Boolean);
+  const existing = group.urls.map(lookup).find(Boolean);
   if (existing) {
-    for (const url of group.urls) index.entries[url] = existing;
+    const records = existing.previewOnly ? index.previews : index.entries;
+    for (const url of group.urls) records[url] = existing;
     return;
   }
   const input = await read(group.key);
   const metadata = inspect(input);
-  let format = input.readUInt16BE(14) === 3 ? "wav" : "brstm";
-  let decodedInput = format === "wav" ? await decodeLegacyBrstm(input) : input;
+  const previewOnly = metadata.channels > 2;
+  if (previewOnly) metadata.channels = 2;
+  let format = previewOnly || input.readUInt16BE(14) === 3 ? "wav" : "brstm";
+  let decodedInput = format === "wav" ? await decodeLegacyBrstm(input, previewOnly) : input;
   const encode = (options) => ffmpeg(["-f", format, "-i", "pipe:0", "-map", "0:a:0", "-map_metadata", "-1",
     ...options, "-threads", "1", "-f", "ogg", "pipe:1"], decodedInput);
   const vorbis = ["-c:a", "libvorbis", "-q:a", "6"];
@@ -168,8 +173,10 @@ async function convert(group) {
   } else if (existingObject.Size !== ogg.length) {
     throw new Error("Existing OGG differs from this conversion");
   }
-  const entry = { url: `${publicBaseUrl}/${key}`, oggBytes: ogg.length, ...metadata, codec };
-  for (const url of group.urls) index.entries[url] = entry;
+  const entry = { url: `${publicBaseUrl}/${key}`, oggBytes: ogg.length, ...metadata, codec, previewOnly: previewOnly || undefined };
+  // Older versions of the site only use entries, so they retain the multichannel BRSTM.
+  const records = previewOnly ? index.previews : index.entries;
+  for (const url of group.urls) records[url] = entry;
   converted++;
 }
 
@@ -187,7 +194,8 @@ async function checkpoint() {
   await client.send(new PutObjectCommand({
     Bucket: bucketName, Key: indexKey, Body: body, ContentType: "application/json", CacheControl: "no-cache",
   }));
-  console.log(JSON.stringify({ processed: cursor, queued: queue.length, stored, converted, indexed: Object.keys(index.entries).length, failures: failures.length, used, capped }));
+  console.log(JSON.stringify({ processed: cursor, queued: queue.length, stored, converted, indexed: Object.keys(index.entries).length,
+    previewOnly: Object.keys(index.previews).length, failures: failures.length, used, capped }));
 }
 
 console.log(JSON.stringify({ tracks: data.length, sourceFiles: sources.size, queued: queue.length, used, ceiling }));

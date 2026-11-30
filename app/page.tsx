@@ -604,7 +604,7 @@ export default function Home() {
           {playingKey === key ? "■" : "▶"}
         </button>
 
-        {source && brstmUrl ? (
+        {source && !source.previewOnly && brstmUrl ? (
           <button className="downloadButton" type="button" disabled={!!converting}
             onClick={() => void downloadConverted(track, brstmUrl, source, key)}>
             {converting?.key === key ? `${Math.round(converting.progress * 100)}%` : t.download}
