@@ -13,7 +13,6 @@ type KeiProjectRailProps = {
 
 const loungeCardsUrl = "https://kei-lounge-cards.vercel.app/";
 const projectsUrl = process.env.NEXT_PUBLIC_KEI_PROJECTS_URL?.trim() || "https://kei-projects-33b53.web.app/";
-const courseStatsUrl = process.env.NEXT_PUBLIC_MKW_COURSE_STATS_URL?.trim() || "https://mkw-trackstats.pages.dev/";
 
 export default function KeiProjectRail(_props: KeiProjectRailProps) {
   const [projectsOpen, setProjectsOpen] = useState(false);
@@ -51,25 +50,6 @@ export default function KeiProjectRail(_props: KeiProjectRailProps) {
               Kei Lounge Card
             </a>
 
-            <a
-              className={styles.projectItem}
-              href={loungeCardsUrl + "item-counter"}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Item Overlay
-            </a>
-
-            {courseStatsUrl && (
-              <a
-                className={styles.projectItem}
-                href={courseStatsUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Track Stats
-              </a>
-            )}
             <a className={styles.projectItem} href="https://pitwall-mkw-overlay.kei-projects.workers.dev/" target="_blank" rel="noopener noreferrer">Table Overlay</a>
           </div>
         )}

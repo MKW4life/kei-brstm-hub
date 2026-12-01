@@ -6,7 +6,7 @@ import { supabase } from "@/lib/supabase";
 import KeiProjectRail from "@/components/KeiProjectRail";
 import PackCreator from "@/components/PackCreator";
 import VolumeControl from "@/components/VolumeControl";
-import TagSearchInput, { type TagSuggestion } from "@/components/TagSearchInput";
+import TagSearchInput, { normalizeTag, type TagSuggestion } from "@/components/TagSearchInput";
 import SiteBackdrop from "@/components/SiteBackdrop";
 import BrstmAudioPlayer from "@/components/BrstmAudioPlayer";
 import { convertHubOgg, getHubOggCatalog } from "@/lib/hubOggClient";
@@ -69,7 +69,8 @@ const translations = {
     ascending: "昇順",
     descending: "降順",
     loopOnly: "Loopのみ",
-    tagSearch: "タグをカンマ区切りで検索",
+    tagSearch: "タグを検索",
+    selectedTags: "選択中のタグ",
     tagAll: "完全一致（すべて含む）",
     tagAny: "1つでも一致",
     random: "ランダム選曲",
@@ -106,7 +107,8 @@ const translations = {
     ascending: "Ascending",
     descending: "Descending",
     loopOnly: "Loop only",
-    tagSearch: "Tags separated by commas",
+    tagSearch: "Search tags",
+    selectedTags: "Selected tags",
     tagAll: "Match all",
     tagAny: "Match any",
     random: "Random Pick",
@@ -219,7 +221,9 @@ function matchesTagSearch(
 export default function Home() {
   const [language, setLanguage] = useState<"ja" | "en">("ja");
   const [query, setQuery] = useState("");
-  const [tagQuery, setTagQuery] = useState("");
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const [tagDraft, setTagDraft] = useState("");
+  const tagQuery = selectedTags.join(", ");
   const [tagMatchMode, setTagMatchMode] = useState<"all" | "any">("all");
   const [category, setCategory] = useState<CategoryFilter>("すべて");
   const [sort, setSort] = useState<"newest" | "name">("newest");
@@ -396,14 +400,11 @@ export default function Home() {
   }, [tracks, packs, tagDefinitions]);
 
   const tagAliasMap = useMemo(() => {
-    const map = new Map<string, string>();
+    const map = new Map(tagSearchSuggestions.map(({ name }) => [normalizeTag(name), normalizeTag(name)]));
 
     for (const suggestion of tagSearchSuggestions) {
-      const canonical = suggestion.name.toLowerCase();
-      map.set(canonical, canonical);
-
-      const english = suggestion.name_en?.trim().toLowerCase();
-      if (english) map.set(english, canonical);
+      const english = normalizeTag(suggestion.name_en ?? "");
+      if (english && !map.has(english)) map.set(english, normalizeTag(suggestion.name));
     }
 
     return map;
@@ -504,22 +505,32 @@ export default function Home() {
     { value: "Pack作成" as CategoryFilter, label: t.packCreator },
   ];
 
-  function handleTagClick(tag: string) {
-    const normalized = tag.trim().replace(/^#/, "").toLowerCase();
-    const existing = tagQuery
-      .split(",")
-      .map((item) => item.trim())
-      .filter(Boolean);
-
-    if (
-      !existing.some(
-        (item) => item.replace(/^#/, "").toLowerCase() === normalized
-      )
-    ) {
-      setTagQuery([...existing, tag].join(", "));
-    }
-
+  function addTagFilters(tags: string[]) {
+    const additions = tags.map((raw) => {
+      const key = normalizeTag(raw);
+      const canonical = tagAliasMap.get(key) ?? key;
+      return tagSearchSuggestions.find((suggestion) => normalizeTag(suggestion.name) === canonical)?.name
+        ?? raw.trim().replace(/^#+/, "");
+    }).filter(Boolean);
+    setSelectedTags((current) => Array.from(new Map(
+      [...current, ...additions].map((tag) => [normalizeTag(tag), tag])
+    ).values()));
     setRandomTrackId(null);
+  }
+
+  function removeTagFilter(tag: string) {
+    setSelectedTags(current => current.filter(item => item !== tag));
+    setRandomTrackId(null);
+  }
+
+  function changeTagDraft(value: string) {
+    const terms = value.split(",");
+    setTagDraft(terms.pop()?.trimStart() ?? "");
+    if (terms.length) addTagFilters(terms);
+  }
+
+  function handleTagClick(tag: string) {
+    addTagFilters([tag]);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -844,23 +855,34 @@ export default function Home() {
           )}
 
           {!isPackCreatorView && (
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "minmax(0, 1fr) 220px",
-                gap: "12px",
-                marginTop: "12px",
-              }}
-            >
+            <div className="tagFilterRow">
               <TagSearchInput
-                className="search"
+                className="search tagFilterInput"
                 placeholder={t.tagSearch}
-                value={tagQuery}
-                onChange={setTagQuery}
-                onAfterChange={() => setRandomTrackId(null)}
+                value={tagDraft}
+                onChange={changeTagDraft}
+                selectedTags={selectedTags}
+                onSelectTag={(tag) => {
+                  addTagFilters([tag]);
+                  setTagDraft("");
+                }}
                 suggestions={tagSearchSuggestions}
                 language={language}
               />
+
+              <ul className="selectedTagFilters" aria-label={t.selectedTags}>
+                {selectedTags.map((tag) => {
+                  const label = getDisplayTagName(tag);
+                  return (
+                    <li key={tag}>
+                      <button type="button" className="selectedTagFilter" onClick={() => removeTagFilter(tag)}
+                        aria-label={language === "ja" ? `#${label} を外す` : `Remove #${label}`}>
+                        <span>#{label}</span><span aria-hidden="true">×</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
 
               <select
                 className="sort"

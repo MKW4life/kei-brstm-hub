@@ -16,9 +16,11 @@ type Props = {
   className?: string;
   style?: CSSProperties;
   onAfterChange?: () => void;
+  selectedTags?: readonly string[];
+  onSelectTag?: (tag: string) => void;
 };
 
-function normalize(value: string) {
+export function normalizeTag(value: string) {
   return value.trim().replace(/^#+/, "").toLowerCase();
 }
 
@@ -31,28 +33,25 @@ export default function TagSearchInput({
   className,
   style,
   onAfterChange,
+  selectedTags,
+  onSelectTag,
 }: Props) {
   const [focused, setFocused] = useState(false);
 
   const parts = value.split(",");
-  const currentFragment = normalize(parts.at(-1) ?? "");
+  const currentFragment = normalizeTag(parts.at(-1) ?? "");
 
   const selectedKeys = useMemo(() => {
-    const selected = value
-      .split(",")
-      .slice(0, -1)
-      .map(normalize)
-      .filter(Boolean);
-
-    return new Set(selected);
-  }, [value]);
+    const selected = selectedTags ?? value.split(",").slice(0, -1);
+    return new Set(selected.map(normalizeTag).filter(Boolean));
+  }, [value, selectedTags]);
 
   const matches = useMemo(() => {
     const seen = new Set<string>();
 
     return suggestions
       .filter((suggestion) => {
-        const canonical = normalize(suggestion.name);
+        const canonical = normalizeTag(suggestion.name);
         if (!canonical || selectedKeys.has(canonical) || seen.has(canonical)) {
           return false;
         }
@@ -61,7 +60,7 @@ export default function TagSearchInput({
 
         if (!currentFragment) return true;
 
-        const english = normalize(suggestion.name_en ?? "");
+        const english = normalizeTag(suggestion.name_en ?? "");
         return (
           canonical.includes(currentFragment) ||
           Boolean(english && english.includes(currentFragment))
@@ -71,6 +70,12 @@ export default function TagSearchInput({
   }, [suggestions, selectedKeys, currentFragment]);
 
   function choose(suggestion: TagSuggestion) {
+    if (onSelectTag) {
+      setFocused(false);
+      onSelectTag(suggestion.name);
+      return;
+    }
+
     const nextParts = value.split(",");
     nextParts[nextParts.length - 1] = suggestion.name;
 
@@ -79,7 +84,7 @@ export default function TagSearchInput({
 
     for (const part of nextParts) {
       const trimmed = part.trim().replace(/^#+/, "");
-      const key = normalize(trimmed);
+      const key = normalizeTag(trimmed);
       if (!trimmed || seen.has(key)) continue;
       seen.add(key);
       clean.push(trimmed);
@@ -90,28 +95,44 @@ export default function TagSearchInput({
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
-    if (event.key === "Enter" && focused && matches.length > 0 && currentFragment) {
+    if (event.nativeEvent.isComposing) return;
+    if (event.key === "Escape") {
+      setFocused(false);
+    } else if (event.key === "Enter" && focused && currentFragment) {
+      const exact = matches.find(suggestion => normalizeTag(suggestion.name) === currentFragment ||
+        normalizeTag(suggestion.name_en ?? "") === currentFragment);
+      const suggestion = exact ?? matches[0];
+      if (!suggestion && !onSelectTag) return;
       event.preventDefault();
-      choose(matches[0]);
+      if (suggestion) choose(suggestion);
+      else {
+        setFocused(false);
+        onSelectTag?.(value);
+      }
     }
   }
 
   const showSuggestions = focused && matches.length > 0;
 
   return (
-    <div style={{ position: "relative", minWidth: 0, width: "100%" }}>
+    <div style={{ position: "relative", minWidth: 0, width: "100%" }}
+      onFocus={() => setFocused(true)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
+      }}>
       <input
         className={className}
         style={style}
         type="text"
         value={value}
         onChange={(event) => {
+          setFocused(true);
           onChange(event.target.value);
           onAfterChange?.();
         }}
-        onFocus={() => setFocused(true)}
-        onBlur={() => window.setTimeout(() => setFocused(false), 120)}
+        onClick={() => setFocused(true)}
         onKeyDown={handleKeyDown}
+        aria-label={placeholder}
         placeholder={placeholder}
         autoComplete="off"
       />

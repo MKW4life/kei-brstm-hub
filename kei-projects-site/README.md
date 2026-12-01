@@ -1,6 +1,6 @@
 # Kei Projects — Firebase Spark Hosting
 
-A static portal for Kei BRSTM Hub, Kei Lounge Card (including MKW Item Counter), and MKW Course Stats. This is a **shared entry point**, not yet a merged Next.js application. Existing services and APIs remain on their original hosts.
+A static portal with links to Kei BRSTM Hub, Kei Lounge Card and Table Overlay, plus a profile section for Kei.
 
 ## Free deployment
 
@@ -25,20 +25,12 @@ Firebase Hosting uses **temporary 302 redirects** so the portal URLs can be reta
 | --- | --- |
 | `/music` | `https://kei-brstm-hub.vercel.app/` |
 | `/lounge` | `https://kei-lounge-cards.vercel.app/` |
-| `/lounge/item-counter` | `https://kei-lounge-cards.vercel.app/item-counter` |
-| `/stats` | `https://mkw-trackstats.pages.dev/` |
 
-These are redirects; the browser **leaves the Firebase origin**. Do not claim this is a single-domain runtime.
-
-MKW Course Stats is already live at `https://mkw-trackstats.pages.dev/` with Cloudflare Pages and a D1 binding. The `/stats` route is a direct Firebase Hosting 302 redirect to that existing application; its card is visible without client-side JavaScript. Cloudflare and D1 remain unchanged.
-
-The verified Course Stats URL is set in `firebase.json` under `hosting.redirects`. Run `node scripts/check.mjs` before deploying changes.
-
-This is a Firebase Hosting redirect, not a reverse proxy or a copy of MKW Course Stats. The original Cloudflare Pages Functions, D1 binding, admin secret, and historical data stay where they are.
+The browser follows each redirect to the service's own domain. Table Overlay links directly to its Cloudflare Workers URL.
 
 ## Validation
 
-Run `node scripts/check.mjs` from `kei-projects-site/`. The script uses only Node.js built-in modules and checks Spark-only configuration, service redirects, static Stats card visibility, and blocked executable file extensions.
+Run `node scripts/check.mjs` from `kei-projects-site/`. It checks Hosting configuration, service links, the profile section, and allowed file types.
 
 The pull request also has a GitHub Actions check. It does **not** deploy anything or require Firebase credentials. A passing static check is not a replacement for a browser smoke test.
 
@@ -47,7 +39,6 @@ The pull request also has a GitHub Actions check. It does **not** deploy anythin
 After the Firebase URL is live, set **public, nonsecret** environment variables on both existing Vercel projects:
 
 - `NEXT_PUBLIC_KEI_PROJECTS_URL=https://kei-projects-33b53.web.app/` (optional override)
-- `NEXT_PUBLIC_MKW_COURSE_STATS_URL=https://mkw-trackstats.pages.dev/` (optional override)
 
 The verified links are enabled by default in BRSTM Hub and Lounge Card. No Vercel variable is required; redeploy only if an override is changed.
 

@@ -33,14 +33,12 @@ check("deployment targets the confirmed Firebase Spark project", () => {
   assert.match(publishWorkflow, /This workflow is restricted to the approved Kei Projects Firebase project/);
 });
 
-check("all four entry points are direct HTTPS redirects", () => {
+check("Music and Lounge entry points are direct HTTPS redirects", () => {
   const entries = new Map(firebase.hosting.redirects.map((r) => [r.source, r]));
-  assert.equal(entries.size, 4);
+  assert.equal(entries.size, 2);
   const expected = {
     "/music": "https://kei-brstm-hub.vercel.app/",
     "/lounge": "https://kei-lounge-cards.vercel.app/",
-    "/lounge/item-counter": "https://kei-lounge-cards.vercel.app/item-counter",
-    "/stats": "https://mkw-trackstats.pages.dev/",
   };
   for (const [path, url] of Object.entries(expected)) {
     assert.equal(entries.get(path)?.destination, url);
@@ -49,9 +47,10 @@ check("all four entry points are direct HTTPS redirects", () => {
   }
 });
 
-check("Course Stats card is visible without JavaScript", () => {
-  assert.match(html, /id="stats-card" aria-labelledby="stats-title">/);
-  assert.match(html, /id="stats-link" href="\/stats"/);
+check("Kei's profile replaces the retired links and is visible without JavaScript", () => {
+  assert.match(html, /<h2[^>]*>Keiについて<\/h2>/);
+  assert.match(html, /href="https:\/\/pitwall-mkw-overlay\.kei-projects\.workers\.dev\//);
+  assert.doesNotMatch(html, /Track Stats|Item Overlay|href="\/stats"|href="\/lounge\/item-counter"/);
   assert.doesNotMatch(html, /<script\b/i);
   assert.doesNotMatch(html, /hasumimihate\.chatgpt\.site/);
 });

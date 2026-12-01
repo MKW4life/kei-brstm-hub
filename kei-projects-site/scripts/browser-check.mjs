@@ -23,13 +23,6 @@ const server = createServer(async (request, response) => {
     response.writeHead(400).end();
     return;
   }
-  if (pathname === "/stats") {
-    response.writeHead(302, {
-      location: "https://mkw-trackstats.pages.dev/",
-      "cache-control": "no-store",
-    }).end();
-    return;
-  }
   const sitePath = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
   const filename = resolve(publicDir, sitePath);
   if (!filename.startsWith(publicDir + sep)) {
@@ -67,12 +60,12 @@ try {
     assert.equal(await page.title(), "Kei Projects");
     assert.equal(await page.getByRole("heading", { name: "Kei Projects" }).count(), 1);
     assert.equal(await page.locator(".project-card:visible").count(), 3);
-    assert.equal(await page.locator("#stats-card").isVisible(), true);
-    assert.equal(await page.locator("#stats-link").getAttribute("href"), "/stats");
+    assert.equal(await page.getByRole("heading", { name: "Keiについて" }).isVisible(), true);
+    assert.equal(await page.getByRole("link", { name: /Item Overlay|Track Stats/ }).count(), 0);
     for (const [text, href] of [
       ["BRSTMを探す", "/music"],
       ["ラウンジカードを開く", "/lounge"],
-      ["Item Overlayを開く", "/lounge/item-counter"],
+      ["テーブルを開く", "/"],
     ]) {
       const link = page.getByRole("link", { name: new RegExp(text) });
       assert.equal(await link.count(), 1);
@@ -87,18 +80,7 @@ try {
     await page.screenshot({ path: join(screenshotsDir, `kei-projects-${device}.png`), fullPage: true });
     console.log(`PASS ${device} landing page links, layout, and screenshot`);
 
-    // Stub the external site: test the redirect target without depending on Cloudflare availability.
-    await page.route("https://mkw-trackstats.pages.dev/**", (route) => route.fulfill({
-      status: 200,
-      contentType: "text/html",
-      body: "<!doctype html><html><head><title>Course Stats redirect test</title></head><body>Redirect OK</body></html>",
-    }));
-    await page.goto(`http://127.0.0.1:${port}/stats`, { waitUntil: "load" });
-    await page.waitForURL("https://mkw-trackstats.pages.dev/");
-    assert.equal(new URL(page.url()).origin, "https://mkw-trackstats.pages.dev");
-    assert.deepEqual(errors, [], `JavaScript errors on ${device} Stats redirect`);
     await page.close();
-    console.log(`PASS ${device} live Stats destination redirect (stubbed)`);
   }
 } finally {
   if (browser) await browser.close();
