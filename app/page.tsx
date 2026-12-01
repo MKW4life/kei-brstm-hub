@@ -705,7 +705,7 @@ export default function Home() {
       </header>
 
       <main
-        className="main"
+        className={`main${!isPackCreatorView && !isPackView ? " publicTrackMain" : ""}`}
         style={
           isPackCreatorView
             ? {
@@ -969,9 +969,9 @@ export default function Home() {
                       {track.tags && renderTags(track.tags, true)}
                     </div>
 
-                    <div className="trackActions vertical">
+                    <div className="trackActions">
                       {renderTrackFileButtons(track, "normal")}
-                      {renderTrackFileButtons(track, "lap3")}
+                      {(track.brstm_lap3_url || track.preview_lap3_url) && renderTrackFileButtons(track, "lap3")}
                     </div>
                   </article>
                 ))}

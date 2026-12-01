@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import { packFiles, lap3OutputName } from "@/lib/packFiles";
 import { assignmentKey, battleGroups, optionGroups, raceGroups, type Slot, type SlotGroup } from "@/lib/packSlots";
 import { extraSceneGroups, labPackGroups as allGroups } from "@/lib/brstmLabSlots";
 import { getHubOggSource, type HubOggCatalog } from "@/lib/hubOgg";
 import { getHubBrstm } from "@/lib/hubOggClient";
+import { createPackDraftHistory, packDraftReducer, type Lap3Override, type PackDraft } from "@/lib/packDraftHistory";
 import { createStoredZip, type ZipEntry } from "@/lib/simpleZip";
 import TagSearchInput, { type TagSuggestion } from "@/components/TagSearchInput";
 import styles from "./PackCreator.module.css";
@@ -33,7 +34,6 @@ const trackSortLabels = {
 type TrackSort = keyof typeof trackSortLabels;
 
 type Lap3Version = "normal" | "lap3";
-type Lap3Override = { trackId: number; version: Lap3Version };
 
 function brstmForVersion(track: PackTrack, version: Lap3Version) {
   return version === "lap3" ? track.brstm_lap3_url : track.brstm_url;
@@ -117,8 +117,8 @@ export default function PackCreator({
     label: string
   ) => void;
 }) {
-  const [assignments, setAssignments] = useState<Record<string, number>>({});
-  const [lap3Overrides, setLap3Overrides] = useState<Record<string, Lap3Override>>({});
+  const [history, dispatch] = useReducer(packDraftReducer, undefined, () => createPackDraftHistory());
+  const { assignments, lap3Overrides } = history.current;
   const [lap3EditorSlot, setLap3EditorSlot] = useState<Slot | null>(null);
   const [lap3DraftTrackId, setLap3DraftTrackId] = useState<number | null>(null);
   const [lap3DraftVersion, setLap3DraftVersion] = useState<Lap3Version>("normal");
@@ -129,7 +129,7 @@ export default function PackCreator({
   const [tagQuery, setTagQuery] = useState("");
   const [tagMatchMode, setTagMatchMode] = useState<"all" | "any">("all");
   const [loopOnly, setLoopOnly] = useState(false);
-  const [assignedOnly, setAssignedOnly] = useState(false);
+  const [unassignedOnly, setUnassignedOnly] = useState(false);
   const [bothVersionsOnly, setBothVersionsOnly] = useState(false);
   const [trackSort, setTrackSort] = useState<TrackSort>("titleAsc");
   const [selectedTrackId, setSelectedTrackId] = useState<number | null>(null);
@@ -145,10 +145,9 @@ export default function PackCreator({
     try {
       const raw = localStorage.getItem(draftKey);
       if (raw) {
-        const draft = JSON.parse(raw) as {version: number; assignments: Record<string,number>; lap3Overrides: Record<string,Lap3Override>};
-        if (draft.version === 1 && draft.assignments && draft.lap3Overrides) {
-          setAssignments(draft.assignments);
-          setLap3Overrides(draft.lap3Overrides);
+        const draft = JSON.parse(raw) as PackDraft & { version: number; past?: unknown; future?: unknown };
+        if (draft.version === 1) {
+          dispatch({ type: "restore", history: createPackDraftHistory({ assignments: draft.assignments, lap3Overrides: draft.lap3Overrides }, draft.past, draft.future) });
         }
       }
     } catch {
@@ -160,11 +159,24 @@ export default function PackCreator({
   useEffect(() => {
     if (!draftReady) return;
     try {
-      localStorage.setItem(draftKey, JSON.stringify({version: 1, assignments, lap3Overrides}));
+      localStorage.setItem(draftKey, JSON.stringify({ version: 1, ...history.current, past: history.past, future: history.future }));
     } catch {
       setDraftStatus("自動保存に失敗しました");
     }
-  }, [assignments, lap3Overrides, draftReady]);
+  }, [history, draftReady]);
+
+  function editDraft(update: (draft: PackDraft) => PackDraft) {
+    dispatch({ type: "edit", update });
+    setErrorMessage("");
+    setDraftStatus("");
+  }
+
+  function moveHistory(type: "undo" | "redo") {
+    dispatch({ type });
+    setLap3EditorSlot(null);
+    setErrorMessage("");
+    setDraftStatus("");
+  }
 
   function exportDraft() {
     const data = JSON.stringify({version: 1, assignments, lap3Overrides}, null, 2);
@@ -194,8 +206,7 @@ export default function PackCreator({
         if (validKeys.has(key) && override && Number.isSafeInteger(override.trackId) &&
             trackMap.has(override.trackId) && ["normal", "lap3"].includes(override.version)) nextOverrides[key] = override;
       }
-      setAssignments(nextAssignments);
-      setLap3Overrides(nextOverrides);
+      editDraft(() => ({ assignments: nextAssignments, lap3Overrides: nextOverrides }));
       setDraftStatus(language === "ja" ? "編集データを読み込みました" : "Draft imported");
     } catch {
       setDraftStatus(language === "ja" ? "編集データを読み込めませんでした" : "Invalid draft file");
@@ -347,19 +358,21 @@ export default function PackCreator({
   function saveLap3Editor() {
     if (!lap3EditorSlot || !lap3DraftTrack || !lap3DraftValid) return;
     const key = assignmentKey(lap3EditorSlot);
-    setLap3Overrides((current) => ({
-      ...current,
-      [key]: { trackId: lap3DraftTrack.id, version: lap3DraftVersion },
-    }));
+    editDraft(current => {
+      const existing = current.lap3Overrides[key];
+      if (existing?.trackId === lap3DraftTrack.id && existing.version === lap3DraftVersion) return current;
+      return { ...current, lap3Overrides: { ...current.lap3Overrides, [key]: { trackId: lap3DraftTrack.id, version: lap3DraftVersion } } };
+    });
     setLap3EditorSlot(null);
   }
 
   function clearLap3Override(slot: Slot) {
     const key = assignmentKey(slot);
-    setLap3Overrides((current) => {
-      const next = { ...current };
+    editDraft(current => {
+      if (!(key in current.lap3Overrides)) return current;
+      const next = { ...current.lap3Overrides };
       delete next[key];
-      return next;
+      return { ...current, lap3Overrides: next };
     });
   }
 
@@ -389,22 +402,24 @@ export default function PackCreator({
   }, [assignments, lap3Overrides, language, trackMap]);
 
   function assignTrack(slot: Slot, trackId: number) {
-    setAssignments((current) => ({
-      ...current,
-      [assignmentKey(slot)]: trackId,
-    }));
+    const key = assignmentKey(slot);
+    editDraft(current => current.assignments[key] === trackId ? current : {
+      ...current, assignments: { ...current.assignments, [key]: trackId },
+    });
     setSelectedTrackId(trackId);
   }
 
   function clearSlot(slot: Slot) {
     const key = assignmentKey(slot);
 
-    setAssignments((current) => {
-      const next = { ...current };
+    editDraft(current => {
+      if (!(key in current.assignments) && !(key in current.lap3Overrides)) return current;
+      const next = { ...current.assignments };
+      const nextOverrides = { ...current.lap3Overrides };
       delete next[key];
-      return next;
+      delete nextOverrides[key];
+      return { assignments: next, lap3Overrides: nextOverrides };
     });
-    clearLap3Override(slot);
   }
 
   function handleDrop(slot: Slot, event: DragEvent<HTMLDivElement>) {
@@ -545,7 +560,6 @@ export default function PackCreator({
     const lap3Track = override ? trackMap.get(override.trackId) : track;
     const lap3Version = override?.version ?? "lap3";
     const missingLap3 = Boolean(track && slot.supportsLap3 && (!lap3Track || !brstmForVersion(lap3Track, lap3Version)));
-    const isShared = Boolean(slot.assignmentKey);
     const lap3PreviewUrl = lap3Track ? previewForVersion(lap3Track, lap3Version, oggCatalog) : "";
 
     return (
@@ -575,12 +589,6 @@ export default function PackCreator({
             <img className={styles.smallSlotIcon} src={slot.icon} alt="" />
           )}
         </div>
-
-        {isShared && (
-          <div className={styles.sharedBadge}>
-            {language === "ja" ? "ルイージ/マリオ共通" : "Shared with Luigi/Mario Circuit"}
-          </div>
-        )}
 
         {track ? (
           <>
@@ -681,8 +689,8 @@ export default function PackCreator({
     );
   }
 
-  const displayedSlots = (group: SlotGroup) => assignedOnly ? group.slots.filter(slot => assignments[assignmentKey(slot)] != null) : group.slots;
-  const visibleGroups = (groups: SlotGroup[]) => assignedOnly ? groups.filter(group => displayedSlots(group).length) : groups;
+  const displayedSlots = (group: SlotGroup) => unassignedOnly ? group.slots.filter(slot => assignments[assignmentKey(slot)] == null) : group.slots;
+  const visibleGroups = (groups: SlotGroup[]) => unassignedOnly ? groups.filter(group => displayedSlots(group).length) : groups;
 
   return (
     <section className={`library ${styles.creator}`} data-audition={!!playingKey}>
@@ -769,7 +777,7 @@ export default function PackCreator({
               aria-pressed={bothVersionsOnly}
               onClick={() => setBothVersionsOnly((current) => !current)}
             >
-              {language === "ja" ? "通常版＋Lap 3あり" : "Normal + Lap 3 available"}
+              {language === "ja" ? "Lap 3あり" : "Has Lap 3"}
             </button>
           </div>
 
@@ -858,9 +866,17 @@ export default function PackCreator({
             </div>
 
             <div className={styles.saveArea}>
+              <div className={styles.historyActions} role="group" aria-label={language === "ja" ? "割り当て履歴" : "Assignment history"}>
+                <button className={styles.resetButton} type="button" onClick={() => moveHistory("undo")} disabled={building || !history.past.length}>
+                  {language === "ja" ? "元に戻す" : "Undo"}
+                </button>
+                <button className={styles.resetButton} type="button" onClick={() => moveHistory("redo")} disabled={building || !history.future.length}>
+                  {language === "ja" ? "進める" : "Redo"}
+                </button>
+              </div>
               <button className={styles.resetButton} type="button" onClick={() => {
                 try {
-                  localStorage.setItem(draftKey, JSON.stringify({ version: 1, assignments, lap3Overrides }));
+                  localStorage.setItem(draftKey, JSON.stringify({ version: 1, ...history.current, past: history.past, future: history.future }));
                   setDraftStatus(language === "ja" ? "このブラウザに作業を保存しました。" : "Draft saved in this browser.");
                 } catch {
                   setDraftStatus(language === "ja" ? "作業を保存できませんでした。" : "Could not save the draft.");
@@ -878,8 +894,7 @@ export default function PackCreator({
                 type="button"
                 onClick={() => {
                   if (!window.confirm(language === "ja" ? "現在の割り当てをすべてクリアしますか？" : "Clear all assignments?")) return;
-                  setAssignments({});
-                  setLap3Overrides({});
+                  editDraft(() => ({ assignments: {}, lap3Overrides: {} }));
                   setLap3EditorSlot(null);
                 }}
                 disabled={building || assignedKeys.length === 0}
@@ -903,10 +918,13 @@ export default function PackCreator({
             </div>
           </div>
 
-          <label className={styles.assignedFilter}><input type="checkbox" checked={assignedOnly}
-            onChange={event => setAssignedOnly(event.target.checked)} />
-            {language === "ja" ? "割り当て済みだけ" : "Assigned only"}
+          <label className={styles.assignedFilter}><input type="checkbox" checked={unassignedOnly}
+            onChange={event => setUnassignedOnly(event.target.checked)} />
+            {language === "ja" ? "割り当てなしのみ" : "Unassigned only"}
           </label>
+          {unassignedOnly && !visibleGroups(allGroups).length && <p role="status">
+            {language === "ja" ? "すべての枠に曲が割り当てられています。" : "All slots are assigned."}
+          </p>}
           {draftStatus && <p role="status">{draftStatus}</p>}
           {packIssues.length > 0 && (
             <div role="alert" className={styles.error}>
@@ -938,6 +956,9 @@ export default function PackCreator({
                       {language === "ja" ? group.en : group.ja}
                     </small>
                   </div>
+                  {displayedSlots(group).some(slot => slot.assignmentKey) && <span className={styles.sharedBadge}>
+                    {language === "ja" ? "ルイージ/マリオ共通" : "Shared Luigi/Mario"}
+                  </span>}
                 </div>
 
                 <div className={styles.slotGrid}>

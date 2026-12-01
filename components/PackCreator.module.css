@@ -203,6 +203,7 @@
   gap: 8px;
 }
 
+.historyActions { display: inline-flex; flex-wrap: nowrap; gap: 4px; }
 .assignedFilter { display: inline-flex; align-items: center; gap: 5px; font-size: .8rem; color: #d4d4d8; }
 
 .saveButton,
@@ -375,12 +376,13 @@
 
 .sharedBadge {
   display: inline-block;
-  margin-top: 4px;
-  padding: 2px 5px;
+  margin-inline-start: auto;
+  padding: 3px 7px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.06);
-  font-size: 7px;
-  opacity: 0.62;
+  font-size: .66rem;
+  color: #d4d4d8;
+  text-align: right;
 }
 
 .emptySlot {
