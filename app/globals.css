@@ -570,6 +570,10 @@ a {
   gap: 16px;
 }
 
+.adminAudioFileField { min-width: 0; }
+.adminAudioDownloadActions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.adminAudioDownloadActions .secondaryButton { min-height: 32px; padding: 6px 10px; font-size: 12px; }
+
 .formLabel {
   display: grid;
   gap: 8px;

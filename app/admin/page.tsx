@@ -8,6 +8,7 @@ import KeiProjectRail from "@/components/KeiProjectRail";
 import AdminTagPicker from "@/components/AdminTagPicker";
 import AdminBulkDelete from "@/components/AdminBulkDelete";
 import AdminStorageUsage from "@/components/AdminStorageUsage";
+import AdminAudioFileField from "@/components/AdminAudioFileField";
 import SiteBackdrop from "@/components/SiteBackdrop";
 import { parseUploadFilename } from "@/lib/uploadFilename";
 import { isPreviewExtension, uploadContentType } from "@/lib/audioFiles";
@@ -3404,63 +3405,14 @@ export default function AdminPage() {
                     />
 
                     <div className="formGrid">
-                      <label className="formLabel">
-                        通常用BRSTMを差し替え
-                        <input
-                          className="formInput"
-                          type="file"
-                          accept=".brstm"
-                          onChange={(event) =>
-                            setEditBrstmFile(event.target.files?.[0] ?? null)
-                          }
-                        />
-                      </label>
-
-                      <label className="formLabel">
-                        通常用プレビュー音源を差し替え
-                        {!track.preview_url && !editPreviewFile && (
-                          <span className="previewMissingInline" title="通常プレビュー音源未登録">⚠️ 未登録</span>
-                        )}
-                        <input
-                          className="formInput"
-                          type="file"
-                          accept=".mp3,.ogg"
-                          onChange={(event) =>
-                            setEditPreviewFile(event.target.files?.[0] ?? null)
-                          }
-                        />
-                      </label>
-
-                      <label className="formLabel">
-                        Lap 3用BRSTMを差し替え
-                        <input
-                          className="formInput"
-                          type="file"
-                          accept=".brstm"
-                          onChange={(event) =>
-                            setEditBrstmLap3File(
-                              event.target.files?.[0] ?? null
-                            )
-                          }
-                        />
-                      </label>
-
-                      <label className="formLabel">
-                        Lap 3用プレビュー音源を差し替え
-                        {track.brstm_lap3_url && !track.preview_lap3_url && !editPreviewLap3File && (
-                          <span className="previewMissingInline" title="Lap 3プレビュー音源未登録">⚠️ 未登録</span>
-                        )}
-                        <input
-                          className="formInput"
-                          type="file"
-                          accept=".mp3,.ogg"
-                          onChange={(event) =>
-                            setEditPreviewLap3File(
-                              event.target.files?.[0] ?? null
-                            )
-                          }
-                        />
-                      </label>
+                      <AdminAudioFileField title={track.title} catalog={oggCatalog} brstmUrl={track.brstm_url}
+                        replacement={editBrstmFile} onSelect={setEditBrstmFile} />
+                      <AdminAudioFileField title={track.title} catalog={oggCatalog} brstmUrl={track.brstm_url} preview
+                        previewUrl={track.preview_url} replacement={editPreviewFile} onSelect={setEditPreviewFile} />
+                      <AdminAudioFileField title={track.title} catalog={oggCatalog} brstmUrl={track.brstm_lap3_url} lap3
+                        replacement={editBrstmLap3File} onSelect={setEditBrstmLap3File} />
+                      <AdminAudioFileField title={track.title} catalog={oggCatalog} brstmUrl={track.brstm_lap3_url} lap3 preview
+                        previewUrl={track.preview_lap3_url} replacement={editPreviewLap3File} onSelect={setEditPreviewLap3File} />
                     </div>
 
                     <div className="adminActions">
