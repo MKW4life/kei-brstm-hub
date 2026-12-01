@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { BrstmStreamInfo } from "@/lib/hubOgg";
 import type { LabTrack } from "@/lib/brstmLabTypes";
+import { createBrstmLoopPlayback } from "@/lib/brstmLoopPlayback";
 import styles from "./BrstmAudioPlayer.module.css";
 
 function elapsed(value: number, precise = false) {
@@ -26,6 +27,10 @@ export default function BrstmAudioPlayer({ url, source, track, onToggleLap3, com
   language?: "ja" | "en";
 }) {
   const audio = useRef<HTMLAudioElement>(null);
+  const loopContext = useRef<AudioContext | null>(null);
+  const loopRequest = useRef<AbortController | null>(null);
+  const decoded = useRef<{ url: string; buffer: AudioBuffer } | null>(null);
+  const loop = useRef<ReturnType<typeof createBrstmLoopPlayback> | null>(null);
   const [fallback, setFallback] = useState(false);
   const mediaUrl = fallback ? fallbackUrl : url;
   const [mediaDuration, setMediaDuration] = useState(0);
@@ -35,20 +40,48 @@ export default function BrstmAudioPlayer({ url, source, track, onToggleLap3, com
   const [position, setPosition] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [ready, setReady] = useState(false);
-  const [looping, setLooping] = useState(false);
+  const [loopMode, setLoopMode] = useState<"idle" | "loading" | "active">("idle");
   const [error, setError] = useState("");
   useEffect(() => {
     const player = audio.current;
-    return () => player?.pause();
+    return () => {
+      player?.pause();
+      loopRequest.current?.abort();
+      loopRequest.current = null;
+      loop.current?.dispose();
+      loop.current = null;
+      const context = loopContext.current;
+      loopContext.current = null;
+      if (context) void context.close().catch(() => {});
+      decoded.current = null;
+    };
   }, []);
   useEffect(() => {
     if (audio.current) audio.current.volume = volume;
+    loop.current?.setVolume(volume);
   }, [mediaUrl, volume]);
 
-  function seek(position: number) {
-    if (!audio.current) return;
-    audio.current.currentTime = Math.max(0, Math.min(position, duration));
-    setPosition(audio.current.currentTime);
+  useEffect(() => {
+    if (loopMode !== "active" || !playing) return;
+    let frame: number;
+    function update() {
+      if (!loop.current?.playing) return;
+      setPosition(loop.current.position());
+      frame = requestAnimationFrame(update);
+    }
+    frame = requestAnimationFrame(update);
+    return () => cancelAnimationFrame(frame);
+  }, [loopMode, playing]);
+
+  function seek(time: number) {
+    const next = Math.max(0, Math.min(time, duration));
+    if (loop.current) {
+      loop.current.seek(next);
+      setPosition(loop.current.position());
+    } else if (audio.current) {
+      audio.current.currentTime = next;
+      setPosition(audio.current.currentTime);
+    }
   }
 
   function play() {
@@ -59,11 +92,82 @@ export default function BrstmAudioPlayer({ url, source, track, onToggleLap3, com
     });
   }
 
-  function auditionLoop() {
-    if (looping) { setLooping(false); return; }
-    setLooping(true);
-    seek(duration - 3);
-    play();
+  function togglePlayback() {
+    const current = loop.current;
+    if (!current) {
+      if (playing) audio.current?.pause();
+      else play();
+      return;
+    }
+    if (current.playing) current.pause();
+    else current.play();
+    setPosition(current.position());
+    setPlaying(current.playing);
+  }
+
+  async function auditionLoop() {
+    if (loopRequest.current || loop.current) {
+      loopRequest.current?.abort();
+      loopRequest.current = null;
+      const current = loop.current;
+      loop.current = null;
+      if (current) {
+        const resume = current.playing;
+        const time = current.position();
+        current.dispose();
+        seek(time);
+        setPlaying(false);
+        if (resume) play();
+      }
+      setLoopMode("idle");
+      return;
+    }
+    if (!mediaUrl || !source || loopStart === null) return;
+    const request = new AbortController();
+    loopRequest.current = request;
+    setError("");
+    setLoopMode("loading");
+    try {
+      const context = loopContext.current ?? new AudioContext();
+      loopContext.current = context;
+      await context.resume();
+      request.signal.throwIfAborted();
+      let buffer = decoded.current?.url === mediaUrl ? decoded.current.buffer : undefined;
+      if (!buffer) {
+        const response = await fetch(mediaUrl, { signal: request.signal });
+        if (!response.ok) throw new Error("Audio unavailable");
+        const decoder = new OfflineAudioContext(source.channels, 1, source.sampleRate);
+        buffer = await decoder.decodeAudioData(await response.arrayBuffer());
+        request.signal.throwIfAborted();
+        const rounding = source.codec === "opus" ? 1 : 0;
+        if (Math.abs(buffer.length - source.samples) > rounding || buffer.numberOfChannels !== source.channels) {
+          throw new Error("Preview length differs from BRSTM");
+        }
+        decoded.current = { url: mediaUrl, buffer };
+      }
+      const loopEnd = Math.min(duration, buffer.duration);
+      if (loopStart >= loopEnd) throw new Error("Invalid loop endpoints");
+      const current = createBrstmLoopPlayback(context, buffer, loopStart, loopEnd, audio.current?.volume ?? volume);
+      try {
+        current.seek(Math.max(0, loopEnd - 3));
+        current.play();
+      } catch (cause) {
+        current.dispose();
+        throw cause;
+      }
+      loop.current = current;
+      audio.current?.pause();
+      setPosition(current.position());
+      setPlaying(true);
+      setLoopMode("active");
+    } catch {
+      if (!request.signal.aborted) {
+        setError(ja ? "ループ試聴を準備できませんでした。" : "Could not prepare the loop preview.");
+        setLoopMode("idle");
+      }
+    } finally {
+      if (loopRequest.current === request) loopRequest.current = null;
+    }
   }
 
   const tags = [track.category, ...(track.tags ?? []).map(tag => `#${tag}`)].filter(Boolean).join(" · ");
@@ -75,32 +179,38 @@ export default function BrstmAudioPlayer({ url, source, track, onToggleLap3, com
         setMediaDuration(Number.isFinite(length) ? length : 0);
         setReady(true);
       }}
-      onTimeUpdate={event => setPosition(Math.min(event.currentTarget.currentTime, duration))}
-      onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
+      onTimeUpdate={event => { if (!loop.current) setPosition(Math.min(event.currentTarget.currentTime, duration)); }}
+      onPlay={() => { if (!loop.current) setPlaying(true); }} onPause={() => { if (!loop.current) setPlaying(false); }}
       onError={() => {
+        if (loop.current) return;
+        loopRequest.current?.abort();
+        loopRequest.current = null;
+        setLoopMode("idle");
         if (!fallback && fallbackUrl && fallbackUrl !== mediaUrl) { setError(""); setFallback(true); }
         else setError(ja ? "試聴音源を再生できませんでした。" : "This preview could not be played.");
       }}
-      onEnded={() => { if (looping && loopStart !== null) { seek(loopStart); play(); } else setPlaying(false); }}
+      onEnded={() => { if (!loop.current) setPlaying(false); }}
     />}
     <div className={styles.audioActions}>
       {onToggleLap3 && <button type="button" className={styles.audioToggle} aria-pressed={!!lap3}
         onClick={onToggleLap3}>Lap 3</button>}
-      {loopStart !== null && <button type="button" className={styles.audioToggle} aria-pressed={looping}
-        disabled={!ready} onClick={auditionLoop}>{ja ? "ループ試聴" : "Preview loop"}</button>}
+      {loopStart !== null && <button type="button" className={styles.audioToggle} aria-pressed={loopMode !== "idle"}
+        disabled={!ready} onClick={() => void auditionLoop()}>{ja ? "ループ試聴" : "Preview loop"}</button>}
+      {loopMode === "loading" && <span role="status" className={styles.loopInfo}>{ja ? "ループを準備中…" : "Preparing loop…"}</span>}
       {source && !fallback && (loopStart === null ? <span className={styles.loopInfo}>{ja ? "ループなし" : "No loop"}</span> :
-        <button type="button" className={styles.loopInfo} title={ja ? "ループ開始へ移動" : "Jump to loop start"} disabled={!ready} onClick={() => seek(loopStart)}>
+        <button type="button" className={styles.loopInfo} title={ja ? "ループ開始へ移動" : "Jump to loop start"}
+          disabled={!ready || loopMode === "loading"} onClick={() => seek(loopStart)}>
           {ja ? "ループ" : "Loop"} {elapsed(loopStart, true)} → {elapsed(duration, true)}
         </button>)}
       {tags && <span className={styles.audioTags} title={tags}>{tags}</span>}
     </div>
     <div className={styles.audioTransport}>
       <button type="button" className={styles.playPause} aria-label={playing ? (ja ? "一時停止" : "Pause") : (ja ? "再生" : "Play")}
-        disabled={!ready} onClick={() => playing ? audio.current?.pause() : play()}>{playing ? "Ⅱ" : "▶"}</button>
+        disabled={!ready || loopMode === "loading"} onClick={togglePlayback}>{playing ? "Ⅱ" : "▶"}</button>
       <div className={styles.seekControls}>
         <div className={styles.seekRail} style={{ "--played": `${duration ? position / duration * 100 : 0}%`,
           "--loop-point": `${duration ? (loopStart ?? 0) / duration * 100 : 0}%` } as CSSProperties}>
-          <input type="range" min={0} max={duration} step={0.01} value={position} disabled={!ready || !duration}
+          <input type="range" min={0} max={duration} step={0.01} value={position} disabled={!ready || !duration || loopMode === "loading"}
             aria-label={ja ? "再生位置" : "Playback position"} aria-valuetext={elapsed(position)}
             onChange={event => seek(event.currentTarget.valueAsNumber)} />
           {loopStart !== null && <span className={styles.loopMarker} aria-hidden="true" />}
