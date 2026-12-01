@@ -1,5 +1,5 @@
 import { convertLabOgg } from "./brstmLabConvert";
-import { getHubOggSource, type HubOggCatalog, type HubOggSource } from "./hubOgg";
+import { getHubOggSource, isDirectHubOggUrl, type HubOggCatalog, type HubOggSource } from "./hubOgg";
 import { validateBrstm } from "./packFiles";
 
 export async function getHubOggCatalog(signal: AbortSignal) {
@@ -20,6 +20,10 @@ export async function convertHubOgg(source: HubOggSource, progress: (fraction: n
 
 export async function getHubBrstm(url: string, catalog: HubOggCatalog, progress: (fraction: number) => void) {
   const source = getHubOggSource(catalog, url);
+  if (isDirectHubOggUrl(url)) {
+    if (!source) throw new Error("OGGのループ情報が不正です。");
+    return new Uint8Array(await convertHubOgg(source, progress));
+  }
   if (source && !source.previewOnly) {
     try { return new Uint8Array(await convertHubOgg(source, progress)); }
     catch (error) { console.warn("Using original BRSTM after OGG conversion failed", error); }

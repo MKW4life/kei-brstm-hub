@@ -10,7 +10,7 @@ import TagSearchInput, { type TagSuggestion } from "@/components/TagSearchInput"
 import SiteBackdrop from "@/components/SiteBackdrop";
 import BrstmAudioPlayer from "@/components/BrstmAudioPlayer";
 import { convertHubOgg, getHubOggCatalog } from "@/lib/hubOggClient";
-import { getHubOggSource, type HubOggCatalog, type HubOggSource } from "@/lib/hubOgg";
+import { getHubOggSource, isDirectHubOggUrl, type HubOggCatalog, type HubOggSource } from "@/lib/hubOgg";
 import { saveLabBlob } from "@/lib/brstmLabClient";
 
 type Track = {
@@ -88,6 +88,7 @@ const translations = {
     noPreview: "この曲にはプレビュー音源が登録されていません。",
     previewError: "プレビュー音源を再生できませんでした。",
     noDownload: "ダウンロードファイルが未登録です。",
+    conversionError: "BRSTMの変換に失敗しました。もう一度お試しください。",
     footer: "掲載音源は管理者が確認して公開しています。",
   },
   en: {
@@ -124,6 +125,7 @@ const translations = {
     noPreview: "No preview audio has been registered for this track.",
     previewError: "The preview audio could not be played.",
     noDownload: "No download file has been registered.",
+    conversionError: "BRSTM conversion failed. Please try again.",
     footer: "All hosted audio is reviewed by the administrator.",
   },
 };
@@ -547,14 +549,21 @@ export default function Home() {
     else window.alert(t.noPreview);
   }
 
-  async function downloadConverted(track: Track, brstmUrl: string, source: HubOggSource, key: string) {
+  async function downloadConverted(track: Track, version: Version, brstmUrl: string, source: HubOggSource, key: string) {
     if (converting) return;
+    const direct = isDirectHubOggUrl(brstmUrl);
     setConverting({ key, progress: 0 });
     try {
       const bytes = await convertHubOgg(source, progress => setConverting({ key, progress }));
-      const filename = decodeURIComponent(new URL(brstmUrl).pathname.split("/").pop() || "audio.brstm");
+      const title = (language === "en" ? track.title_en || track.title : track.title).replace(/[<>:"/\\|?*]/g, "_");
+      const filename = direct ? `${title || "audio"}${version === "lap3" ? " Lap 3" : ""}.brstm`
+        : decodeURIComponent(new URL(brstmUrl).pathname.split("/").pop() || "audio.brstm");
       saveLabBlob(new Blob([bytes], { type: "application/octet-stream" }), filename);
     } catch {
+      if (direct) {
+        window.alert(t.conversionError);
+        return;
+      }
       window.location.assign(createDownloadUrl(brstmUrl));
     } finally {
       setConverting(null);
@@ -606,10 +615,10 @@ export default function Home() {
 
         {source && !source.previewOnly && brstmUrl ? (
           <button className="downloadButton" type="button" disabled={!!converting}
-            onClick={() => void downloadConverted(track, brstmUrl, source, key)}>
+            onClick={() => void downloadConverted(track, version, brstmUrl, source, key)}>
             {converting?.key === key ? `${Math.round(converting.progress * 100)}%` : t.download}
           </button>
-        ) : brstmUrl ? (
+        ) : brstmUrl && !isDirectHubOggUrl(brstmUrl) ? (
           <a
             className="downloadButton"
             href={createDownloadUrl(brstmUrl)}

@@ -12,6 +12,9 @@ import SiteBackdrop from "@/components/SiteBackdrop";
 import { parseUploadFilename } from "@/lib/uploadFilename";
 import { isPreviewExtension, uploadContentType } from "@/lib/audioFiles";
 import { validateBrstm } from "@/lib/packFiles";
+import { decodeLabOgg } from "@/lib/brstmLabConvert";
+import { createDirectHubOggUrl, getDirectHubOggSource } from "@/lib/hubOgg";
+import { checkLoopForgeOggHeader, pairLoopForgeFiles, type LoopForgeMetadata } from "@/lib/loopForgeImport";
 import TagSearchInput, { type TagSuggestion } from "@/components/TagSearchInput";
 
 type Track = {
@@ -60,6 +63,7 @@ type BulkGroupFile = {
   extension: "brstm" | "mp3" | "ogg";
   role: BulkRole;
   file: File;
+  hubMetadata?: LoopForgeMetadata;
 };
 
 type BulkGroup = {
@@ -88,7 +92,10 @@ type BulkTitleSuggestion = {
 
 /** Preview availability follows the assigned file roles, not the original file names. */
 function getMissingBulkPreviews(group: BulkGroup): string[] {
-  const roles = new Set(group.files.map((file) => file.role));
+  const roles = new Set(group.files.flatMap((file) =>
+    file.hubMetadata && file.role === "normalBrstm" ? ["normalBrstm", "normalPreview"]
+      : file.hubMetadata && file.role === "lap3Brstm" ? ["lap3Brstm", "lap3Preview"] : [file.role]
+  ));
   const missing: string[] = [];
   if (roles.has("normalBrstm") && !roles.has("normalPreview")) {
     missing.push("通常プレビュー音源");
@@ -98,6 +105,15 @@ function getMissingBulkPreviews(group: BulkGroup): string[] {
   }
   return missing;
 }
+
+const audioSlots = [
+  { role: "normalBrstm", column: "brstm_url", bucket: "brstm-files" },
+  { role: "lap3Brstm", column: "brstm_lap3_url", bucket: "brstm-files" },
+  { role: "normalPreview", column: "preview_url", bucket: "previews" },
+  { role: "lap3Preview", column: "preview_lap3_url", bucket: "previews" },
+] as const;
+type AudioColumn = (typeof audioSlots)[number]["column"];
+type TrackAudioFiles = Partial<Record<AudioColumn, string>>;
 
 function getMissingTrackPreviews(track: Track): string[] {
   const missing: string[] = [];
@@ -296,22 +312,25 @@ function getNormalFinalPair(stem: string, names: Set<string>) {
 
 /** BRSTM and previews with the same stem move, split and change role together. */
 function hasSameBulkStem(a: BulkGroupFile, b: BulkGroupFile) {
+  if (a.hubMetadata || b.hubMetadata) return a.id === b.id;
   return normalizeCompareName(stripExtension(a.name)) ===
     normalizeCompareName(stripExtension(b.name));
 }
 
-function bulkRoleByExtension(role: BulkRole, extension: BulkGroupFile["extension"]): BulkRole {
+function bulkRoleForFile(role: BulkRole, file: BulkGroupFile): BulkRole {
   if (role === "ignore") return "ignore";
   const isLap3 = role === "lap3Brstm" || role === "lap3Preview";
-  if (extension === "brstm") return isLap3 ? "lap3Brstm" : "normalBrstm";
+  if (file.extension === "brstm" || file.hubMetadata) return isLap3 ? "lap3Brstm" : "normalBrstm";
   return isLap3 ? "lap3Preview" : "normalPreview";
 }
 
-function buildBulkGroups(files: File[]): BulkGroup[] {
+function buildBulkGroups(files: File[], hubFiles: Map<File, LoopForgeMetadata>): BulkGroup[] {
   const usableFiles = files
     .map((file, index) => {
       const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
       const stem = stripExtension(file.name);
+      const hub = hubFiles.get(file);
+      const metadata = parseUploadFilename(hub?.title ? hub.title + ".ogg" : file.name);
 
       return {
         file,
@@ -319,7 +338,8 @@ function buildBulkGroups(files: File[]): BulkGroup[] {
         extension,
         stem,
         normalizedStem: normalizeCompareName(stem),
-        metadata: parseUploadFilename(file.name),
+        metadata,
+        hub,
       };
     })
     .filter((item) => ["brstm", "mp3", "ogg"].includes(item.extension));
@@ -329,6 +349,12 @@ function buildBulkGroups(files: File[]): BulkGroup[] {
   );
 
   const prepared = usableFiles.map((item) => {
+    if (item.hub) {
+      const isLap3 = item.hub.variant === "lap3";
+      const baseName = item.metadata ? `${item.metadata.title} __ ${item.metadata.titleEn}`
+        : item.hub.title || (isLap3 ? removeExplicitLap3Marker(item.stem).baseName : item.stem);
+      return { ...item, isLap3, baseName };
+    }
     if (item.metadata) {
       return {
         ...item,
@@ -453,7 +479,7 @@ function buildBulkGroups(files: File[]): BulkGroup[] {
       } satisfies BulkGroup);
 
     const role: BulkRole =
-      item.extension === "brstm"
+      item.extension === "brstm" || item.hub
         ? item.isLap3
           ? "lap3Brstm"
           : "normalBrstm"
@@ -467,6 +493,7 @@ function buildBulkGroups(files: File[]): BulkGroup[] {
       extension: item.extension as "brstm" | "mp3" | "ogg",
       role,
       file: item.file,
+      hubMetadata: item.hub,
     });
 
     map.set(key, existing);
@@ -475,9 +502,11 @@ function buildBulkGroups(files: File[]): BulkGroup[] {
   // Only initial grouping sets category. Changing file roles later must not
   // override a category the user selected manually.
   for (const group of map.values()) {
-    group.category = group.files.some((item) =>
+    const hubNormal = group.files.find(file => file.role === "normalBrstm" && file.hubMetadata)?.hubMetadata;
+    group.category = hubNormal && categories.includes(hubNormal.category) ? hubNormal.category : group.files.some((item) =>
       item.role === "lap3Brstm" || item.role === "lap3Preview"
     ) ? "コースBGM" : "その他BGM";
+    if (hubNormal) group.loopType = hubNormal.stream.loopStart !== null && !hubNormal.fullLengthLoop ? "loop" : "no";
   }
 
   return Array.from(map.values()).sort((a, b) => a.title.localeCompare(b.title));
@@ -628,6 +657,7 @@ export default function AdminPage() {
   const [bulkGroups, setBulkGroups] = useState<BulkGroup[]>([]);
   const [bulkCommonTags, setBulkCommonTags] = useState("");
   const [bulkUploading, setBulkUploading] = useState(false);
+  const [bulkReading, setBulkReading] = useState(false);
   const [editingTrackId, setEditingTrackId] = useState<number | null>(null);
 
   const [editTitle, setEditTitle] = useState("");
@@ -1319,23 +1349,68 @@ export default function AdminPage() {
     }
   }
 
-  function handleBulkFiles(files: FileList | null) {
-    if (!files) return;
-    stopAdminAudio();
-
-    const groups = buildBulkGroups(Array.from(files));
-    setBulkGroups(groups);
-    setDuplicateSkippedGroupKeys([]);
-    setShowDuplicateReview(false);
-
-    if (groups.length === 0) {
-      setMessage("BRSTM・MP3・OGGファイルを選択してください。");
-      return;
+  async function removeReplacedAudioFiles(previous: TrackAudioFiles, updates?: TrackAudioFiles) {
+    const storedUrl = (url?: string) => getDirectHubOggSource(url)?.url ?? url;
+    const retained = new Set(updates ? audioSlots.map(({ column }) => storedUrl(updates[column] ?? previous[column])) : []);
+    const obsolete = new Map<string, string>();
+    for (const { column, bucket } of audioSlots) {
+      const source = previous[column];
+      const url = storedUrl(source);
+      if (url && !retained.has(url)) obsolete.set(url, getDirectHubOggSource(source) ? "previews" : bucket);
     }
+    await Promise.all([...obsolete].map(([url, bucket]) => removeStorageFile(bucket, url)));
+  }
 
-    setMessage(
-      `${groups.length}曲を自動判別しました。必要なら「所属曲」と「役割」を手動で修正してください。`
-    );
+  async function uploadBulkAudio(group: BulkGroup, uploaded: TrackAudioFiles) {
+    const selections = audioSlots.map((slot) => ({
+      ...slot, files: group.files.filter(item => item.role === slot.role),
+    }));
+    for (const { role, files } of selections) {
+      if (files.length > 1 && (files.some(item => item.hubMetadata) || role.endsWith("Brstm"))) {
+        throw new Error(`${getRoleLabel(role)}を1つだけ選択してください。`);
+      }
+      for (const { file, hubMetadata } of files) {
+        if (!hubMetadata) continue;
+        try {
+          checkLoopForgeOggHeader(new Uint8Array(await file.slice(0, 512).arrayBuffer()), hubMetadata.stream);
+          await decodeLabOgg(await file.arrayBuffer(), hubMetadata.stream);
+        } catch (error) {
+          throw new Error(`${file.name}: ${error instanceof Error ? error.message : "OGGを読み込めませんでした。"}`);
+        }
+      }
+    }
+    for (const { role, bucket, column, files: [item] } of selections) {
+      if (!item || uploaded[column]) continue;
+      if (item.hubMetadata) {
+        const previewColumn = role === "lap3Brstm" ? "preview_lap3_url" : "preview_url";
+        const url = await uploadFile("previews", item.file);
+        uploaded[previewColumn] = url;
+        uploaded[column] = createDirectHubOggUrl(url, item.hubMetadata.stream, item.file.size);
+      } else {
+        uploaded[column] = await uploadFile(bucket, item.file);
+      }
+    }
+  }
+
+  async function handleBulkFiles(files: File[]) {
+    if (!files.length || bulkReading || bulkUploading) return;
+    stopAdminAudio();
+    setBulkReading(true);
+
+    try {
+      const hubFiles = await pairLoopForgeFiles(files);
+      const groups = buildBulkGroups(files, hubFiles);
+      setBulkGroups(groups);
+      setDuplicateSkippedGroupKeys([]);
+      setShowDuplicateReview(false);
+      setMessage(groups.length
+        ? `${groups.length}曲を読み込みました。${hubFiles.size ? ` OGG＋JSON：${hubFiles.size}組` : ""}`
+        : "BRSTM・MP3・OGGファイルを選択してください。");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "ファイルを読み込めませんでした。");
+    } finally {
+      setBulkReading(false);
+    }
   }
 
   function applyCommonBulkTags() {
@@ -1374,7 +1449,7 @@ export default function AdminPage() {
           ...group,
           files: group.files.map((item) =>
             hasSameBulkStem(item, chosen)
-              ? { ...item, role: bulkRoleByExtension(role, item.extension) }
+              ? { ...item, role: bulkRoleForFile(role, item) }
               : item
           ),
         };
@@ -1419,7 +1494,7 @@ export default function AdminPage() {
                 ...group.files,
                 ...pairedFiles.map((item) => ({
                   ...item,
-                  role: bulkRoleByExtension("lap3Brstm", item.extension),
+                  role: bulkRoleForFile("lap3Brstm", item),
                 })),
               ],
             };
@@ -1464,10 +1539,7 @@ export default function AdminPage() {
         isPublished: source.isPublished,
         files: filesToSplit.map((item) => ({
           ...item,
-          role:
-            item.extension === "brstm"
-              ? "normalBrstm"
-              : "normalPreview",
+          role: bulkRoleForFile("normalBrstm", item),
         })),
         status: "ready",
       };
@@ -1851,12 +1923,12 @@ export default function AdminPage() {
     );
   }
 
-  function getRoleLabel(role: BulkRole) {
+  function getRoleLabel(role: BulkRole, hub = false) {
     switch (role) {
       case "normalBrstm":
-        return "通常BRSTM";
+        return hub ? "通常 OGG＋JSON" : "通常BRSTM";
       case "lap3Brstm":
-        return "Lap 3 BRSTM";
+        return hub ? "Lap 3 OGG＋JSON" : "Lap 3 BRSTM";
       case "normalPreview":
         return "通常プレビュー";
       case "lap3Preview":
@@ -1928,26 +2000,13 @@ export default function AdminPage() {
       return;
     }
 
-    const fileSlots = [
-      { role: "normalBrstm", column: "brstm_url", bucket: "brstm-files" },
-      { role: "normalPreview", column: "preview_url", bucket: "previews" },
-      { role: "lap3Brstm", column: "brstm_lap3_url", bucket: "brstm-files" },
-      { role: "lap3Preview", column: "preview_lap3_url", bucket: "previews" },
-    ] as const;
-    const replacements = fileSlots.flatMap((slot) => {
-      const file = group.files.find((item) => item.role === slot.role);
-      return file ? [{ ...slot, file: file.file }] : [];
-    });
+    const replacements = group.files.filter(item => item.role !== "ignore");
     if (!replacements.some((item) => item.role === "normalBrstm")) {
-      setMessage("通常BRSTMを選択してください。");
+      setMessage("通常版のBRSTMまたはOGG＋JSONを選択してください。");
       return;
     }
 
-    const updatedFields = replacements.map((item) =>
-      item.role === "normalBrstm" ? "通常BRSTM" :
-      item.role === "normalPreview" ? "通常プレビュー" :
-      item.role === "lap3Brstm" ? "Lap 3 BRSTM" : "Lap 3プレビュー"
-    ).join("・");
+    const updatedFields = replacements.map(item => getRoleLabel(item.role, !!item.hubMetadata)).join("・");
     const confirmed = window.confirm(
       `「${existing.title}」を待機中の「${group.title}」のファイルで置き換えますか？\n\n` +
       `更新するファイル：${updatedFields}\n` +
@@ -1962,9 +2021,8 @@ export default function AdminPage() {
     updateBulkGroup(groupKey, { status: "uploading" });
     setMessage(`${existing.title} を置き換え中...`);
 
-    const newUploads: Array<[string, string]> = [];
-    const oldFiles: Array<[string, string]> = [];
-    let saved = false;
+    const newUploads: TrackAudioFiles = {};
+    let saveStarted = false;
 
     try {
       // Re-fetch the current DB row; the candidate list may be stale.
@@ -1975,26 +2033,22 @@ export default function AdminPage() {
         .single();
       if (fetchError || !latest) throw fetchError ?? new Error("置き換え先が見つかりません。");
 
-      const updateData: Record<string, string> = { loop_type: group.loopType };
-      for (const slot of replacements) {
-        const nextUrl = await uploadFile(slot.bucket, slot.file);
-        newUploads.push([slot.bucket, nextUrl]);
-        updateData[slot.column] = nextUrl;
-        const oldUrl = latest[slot.column];
-        if (oldUrl && oldUrl !== nextUrl) oldFiles.push([slot.bucket, oldUrl]);
-      }
+      await uploadBulkAudio(group, newUploads);
 
-      const { data: updated, error: saveError } = await supabase
+      saveStarted = true;
+      let update = supabase
         .from("tracks")
-        .update(updateData)
-        .eq("id", trackId)
-        .select("id")
-        .single();
-      if (saveError || !updated) throw saveError ?? new Error("既存曲を更新できませんでした。");
-      saved = true;
+        .update({ ...newUploads, loop_type: group.loopType })
+        .eq("id", trackId);
+      for (const { column } of audioSlots) {
+        const value = latest[column];
+        update = value == null ? update.is(column, null) : update.eq(column, value);
+      }
+      const { data: updated, error: saveError } = await update.select("id").maybeSingle();
+      if (saveError || !updated) throw saveError ?? new Error("別の画面で音源が更新されました。再読み込みしてください。");
 
       // Delete old blobs only after the replacement has been committed.
-      await Promise.all(oldFiles.map(([bucket, url]) => removeStorageFile(bucket, url)));
+      await removeReplacedAudioFiles(latest, newUploads);
       updateBulkGroup(groupKey, { status: "done" });
       setDuplicateReview((current) => current.filter((item) => item.groupKey !== groupKey));
       setPendingUploadGroupKeys((current) => current.filter((key) => key !== groupKey));
@@ -2006,11 +2060,9 @@ export default function AdminPage() {
       await loadTracks();
     } catch (error) {
       console.error("Replace existing track failed:", error);
-      if (!saved) {
-        await Promise.all(newUploads.map(([bucket, url]) => removeStorageFile(bucket, url)));
-      }
+      if (!saveStarted) await removeReplacedAudioFiles(newUploads);
       updateBulkGroup(groupKey, { status: "error" });
-      setMessage(`${existing.title} の置き換えに失敗しました。`);
+      setMessage(`${existing.title}：${error instanceof Error ? error.message : "置き換えに失敗しました。"}`);
     } finally {
       setBulkUploading(false);
     }
@@ -2036,7 +2088,7 @@ export default function AdminPage() {
       setMessage(
         skippedGroupKeys.size > 0
           ? "対象曲をすべて「アップロードしない」にしました。"
-          : "通常用BRSTMがある未アップロード曲がありません。"
+          : "通常版のBRSTMまたはOGG＋JSONがある曲を選択してください。"
       );
       return;
     }
@@ -2049,36 +2101,17 @@ export default function AdminPage() {
     );
 
     let successCount = 0;
-    let errorCount = 0;
+    const errors: string[] = [];
 
     for (const group of validGroups) {
       updateBulkGroup(group.key, { status: "uploading" });
+      const newUploads: TrackAudioFiles = {};
+      let saveStarted = false;
 
       try {
-        const normalBrstmFile =
-          group.files.find((item) => item.role === "normalBrstm")?.file ?? null;
-        const lap3BrstmFile =
-          group.files.find((item) => item.role === "lap3Brstm")?.file ?? null;
-        const normalPreviewFile =
-          group.files.find((item) => item.role === "normalPreview")?.file ?? null;
-        const lap3PreviewFile =
-          group.files.find((item) => item.role === "lap3Preview")?.file ?? null;
+        await uploadBulkAudio(group, newUploads);
 
-        if (!normalBrstmFile) {
-          throw new Error("normal brstm missing");
-        }
-
-        const brstmUrl = await uploadFile("brstm-files", normalBrstmFile);
-        const previewUrl = normalPreviewFile
-          ? await uploadFile("previews", normalPreviewFile)
-          : "";
-        const brstmLap3Url = lap3BrstmFile
-          ? await uploadFile("brstm-files", lap3BrstmFile)
-          : "";
-        const previewLap3Url = lap3PreviewFile
-          ? await uploadFile("previews", lap3PreviewFile)
-          : "";
-
+        saveStarted = true;
         const { error } = await supabase.from("tracks").insert({
           title: group.title.trim(),
           title_en: group.titleEn.trim(),
@@ -2089,10 +2122,10 @@ export default function AdminPage() {
           loop_type: group.loopType,
           description: "",
           tags: normalizeTagsForSave(group.tags),
-          brstm_url: brstmUrl,
-          preview_url: previewUrl,
-          brstm_lap3_url: brstmLap3Url,
-          preview_lap3_url: previewLap3Url,
+          brstm_url: newUploads.brstm_url ?? "",
+          preview_url: newUploads.preview_url ?? "",
+          brstm_lap3_url: newUploads.brstm_lap3_url ?? "",
+          preview_lap3_url: newUploads.preview_lap3_url ?? "",
           is_published: group.isPublished,
         });
 
@@ -2102,20 +2135,21 @@ export default function AdminPage() {
         updateBulkGroup(group.key, { status: "done" });
       } catch (error) {
         console.error(`Bulk upload failed: ${group.title}`, error);
-        errorCount += 1;
+        if (!saveStarted) await removeReplacedAudioFiles(newUploads);
+        errors.push(`${group.title}：${error instanceof Error ? error.message : "登録できませんでした。"}`);
         updateBulkGroup(group.key, { status: "error" });
       }
     }
 
     setBulkUploading(false);
     setMessage(
-      `登録完了: ${successCount}曲 / 除外: ${skippedGroupKeys.size}曲 / エラー: ${errorCount}曲。`
+      [`登録完了: ${successCount}曲 / 除外: ${skippedGroupKeys.size}曲 / エラー: ${errors.length}曲。`, ...errors.slice(0, 3)].join(" ")
     );
     await loadTracks();
   }
 
   async function prepareGroupUpload(groups: BulkGroup[]) {
-    if (bulkUploading) return;
+    if (bulkUploading || bulkReading) return;
 
     const validGroups = groups.filter(
       (group) =>
@@ -2124,7 +2158,7 @@ export default function AdminPage() {
     );
 
     if (validGroups.length === 0) {
-      setMessage("通常用BRSTMがある未アップロード曲がありません。");
+      setMessage("通常版のBRSTMまたはOGG＋JSONがある曲を選択してください。");
       return;
     }
 
@@ -2351,52 +2385,38 @@ export default function AdminPage() {
         is_published: editIsPublished,
       };
 
-      const oldFilesToDelete: Array<[string, string]> = [];
+      const newUploads: TrackAudioFiles = {};
 
       if (editBrstmFile) {
-        updateData.brstm_url = await uploadFile("brstm-files", editBrstmFile);
-        if (currentTrack.brstm_url) {
-          oldFilesToDelete.push(["brstm-files", currentTrack.brstm_url]);
-        }
+        newUploads.brstm_url = await uploadFile("brstm-files", editBrstmFile);
       }
 
       if (editPreviewFile) {
-        updateData.preview_url = await uploadFile("previews", editPreviewFile);
-        if (currentTrack.preview_url) {
-          oldFilesToDelete.push(["previews", currentTrack.preview_url]);
-        }
+        newUploads.preview_url = await uploadFile("previews", editPreviewFile);
       }
 
       if (editBrstmLap3File) {
-        updateData.brstm_lap3_url = await uploadFile(
+        newUploads.brstm_lap3_url = await uploadFile(
           "brstm-files",
           editBrstmLap3File
         );
-        if (currentTrack.brstm_lap3_url) {
-          oldFilesToDelete.push(["brstm-files", currentTrack.brstm_lap3_url]);
-        }
       }
 
       if (editPreviewLap3File) {
-        updateData.preview_lap3_url = await uploadFile(
+        newUploads.preview_lap3_url = await uploadFile(
           "previews",
           editPreviewLap3File
         );
-        if (currentTrack.preview_lap3_url) {
-          oldFilesToDelete.push(["previews", currentTrack.preview_lap3_url]);
-        }
       }
 
       const { error } = await supabase
         .from("tracks")
-        .update(updateData)
+        .update({ ...updateData, ...newUploads })
         .eq("id", editingTrackId);
 
       if (error) throw error;
 
-      await Promise.all(
-        oldFilesToDelete.map(([bucket, url]) => removeStorageFile(bucket, url))
-      );
+      await removeReplacedAudioFiles(currentTrack, newUploads);
 
       setMessage("編集内容を保存しました。");
       cancelEdit();
@@ -2437,12 +2457,7 @@ export default function AdminPage() {
       return;
     }
 
-    await Promise.all([
-      removeStorageFile("brstm-files", track.brstm_url),
-      removeStorageFile("previews", track.preview_url),
-      removeStorageFile("brstm-files", track.brstm_lap3_url),
-      removeStorageFile("previews", track.preview_lap3_url),
-    ]);
+    await removeReplacedAudioFiles(track);
 
     setMessage("曲と関連ファイルを削除しました。");
     await loadTracks();
@@ -2514,7 +2529,7 @@ export default function AdminPage() {
         <AdminStorageUsage />
         <nav className="adminSectionNav" aria-label="管理画面の項目">
           {[
-            { id: "admin-bulk", label: "BRSTM一括追加" },
+            { id: "admin-bulk", label: "曲を一括追加" },
             { id: "admin-packs", label: "ZIPパック追加" },
             { id: "admin-missing-previews", label: `⚠️ プレビュー未登録 (${missingPreviewTracks.length})` },
             { id: "admin-tracks", label: "登録済みの曲" },
@@ -2534,7 +2549,7 @@ export default function AdminPage() {
           <summary className="adminSectionSummary">
             <span className="adminSectionSummaryTitle">
               <span className="label">BULK UPLOAD</span>
-              <span className="adminSubTitle">BRSTMをまとめて追加</span>
+              <span className="adminSubTitle">曲をまとめて追加</span>
             </span>
             <span className="adminSectionChevron" aria-hidden="true" />
           </summary>
@@ -2553,17 +2568,23 @@ export default function AdminPage() {
             <br />Lap 3: <code>日本語曲名 __ English Title [Lap3].brstm</code>（MP3・OGGも同じ名前）
           </p>
           <label className="formLabel">
-            BRSTM / MP3 / OGG をまとめて選択
+            BRSTM / OGG＋JSON / プレビュー音源
             <input
               className="formInput"
               type="file"
-              accept=".brstm,.mp3,.ogg"
+              accept=".brstm,.mp3,.ogg,.json"
               multiple
-              onChange={(event) => handleBulkFiles(event.target.files)}
+              disabled={bulkReading || bulkUploading}
+              onChange={(event) => {
+                const files = Array.from(event.currentTarget.files ?? []);
+                event.currentTarget.value = "";
+                void handleBulkFiles(files);
+              }}
             />
           </label>
 
-          {message && <p className="formMessage">{message}</p>}
+          <p className="formMessage">LoopForgeの「BRSTM Hub用」で出力したOGGと同名のJSONを一緒に選択してください。</p>
+          {(bulkReading || message) && <p className="formMessage" role="status">{bulkReading ? "JSONを確認中…" : message}</p>}
 
           {bulkGroups.length > 0 && (
             <>
@@ -2845,7 +2866,9 @@ export default function AdminPage() {
                               </div>
                               <div style={{ fontSize: "11px", opacity: 0.55 }}>
                                 {item.extension.toUpperCase()} / 現在:{" "}
-                                {getRoleLabel(item.role)}
+                                {getRoleLabel(item.role, !!item.hubMetadata)}
+                                {item.hubMetadata && (item.hubMetadata.stream.loopStart === null
+                                  ? " / ループなし" : item.hubMetadata.fullLengthLoop ? " / 全体ループ" : " / 区間ループ")}
                                 {group.files.some((paired) =>
                                   paired.id !== item.id &&
                                   paired.extension !== item.extension &&
@@ -2919,10 +2942,10 @@ export default function AdminPage() {
                                   )
                                 }
                               >
-                                {item.extension === "brstm" ? (
+                                {item.extension === "brstm" || item.hubMetadata ? (
                                   <>
-                                    <option value="normalBrstm">通常BRSTM</option>
-                                    <option value="lap3Brstm">Lap 3 BRSTM</option>
+                                    <option value="normalBrstm">{getRoleLabel("normalBrstm", !!item.hubMetadata)}</option>
+                                    <option value="lap3Brstm">{getRoleLabel("lap3Brstm", !!item.hubMetadata)}</option>
                                   </>
                                 ) : (
                                   <>
@@ -3000,7 +3023,7 @@ export default function AdminPage() {
                 className="primaryButton fullButton"
                 type="button"
                 onClick={handleBulkUpload}
-                disabled={bulkUploading}
+                disabled={bulkUploading || bulkReading}
               >
                 {bulkUploading
                   ? "まとめてアップロード中..."
@@ -3461,11 +3484,11 @@ export default function AdminPage() {
                       </p>
                       {track.tags && renderTags(track.tags)}
                       <p>
-                        通常: {track.brstm_url ? "BRSTMあり" : "BRSTMなし"} / 通常プレビュー:{" "}
+                        通常: {getDirectHubOggSource(track.brstm_url) ? "OGG＋JSON" : track.brstm_url ? "BRSTMあり" : "BRSTMなし"} / 通常プレビュー:{" "}
                         {track.preview_url ? "音源あり" : track.brstm_url ? "⚠️ 音源なし" : "音源なし"}
                       </p>
                       <p>
-                        Lap 3: {track.brstm_lap3_url ? "BRSTMあり" : "BRSTMなし"} / Lap 3プレビュー:{" "}
+                        Lap 3: {getDirectHubOggSource(track.brstm_lap3_url) ? "OGG＋JSON" : track.brstm_lap3_url ? "BRSTMあり" : "BRSTMなし"} / Lap 3プレビュー:{" "}
                         {track.preview_lap3_url ? "音源あり" : track.brstm_lap3_url ? "⚠️ 音源なし" : "音源なし"}
                       </p>
                       <p>{track.is_published ? "公開中" : "非公開"}</p>
@@ -3902,7 +3925,7 @@ export default function AdminPage() {
                     const group = bulkGroups.find((candidate) => candidate.key === item.groupKey);
                     const pendingPreviews = group?.files.filter((file) =>
                       isPreviewExtension(file.extension) &&
-                      (file.role === "normalPreview" || file.role === "lap3Preview")
+                      (file.role === "normalPreview" || file.role === "lap3Preview" || (file.hubMetadata && file.role !== "ignore"))
                     ) ?? [];
                     return (
                       <div className="adminDuplicateReviewPreviewRow">
@@ -3917,7 +3940,7 @@ export default function AdminPage() {
                           >
                             {adminPlayingKey === `upload-file-${file.id}`
                               ? "■ 停止"
-                              : file.role === "lap3Preview" ? "▶ L3" : "▶ 通常"}
+                              : file.role === "lap3Preview" || file.role === "lap3Brstm" ? "▶ L3" : "▶ 通常"}
                           </button>
                         )) : (
                           <span className="bulkDuplicateNoPreview">プレビュー未選択</span>
