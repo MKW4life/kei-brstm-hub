@@ -1,8 +1,21 @@
-# Kei Projects — Firebase Spark Hosting
+# Kei Projects
 
 A static portal with links to Kei BRSTM Hub, Kei Lounge Card and Table Overlay, plus a profile section for Kei.
 
-## Free deployment
+## Unified site
+
+The portal and its apps share `https://kei-projects.kei-projects.workers.dev`. The Worker serves the portal assets and forwards `/music` and `/lounge` to the existing Vercel apps. Table Overlay and its real-time API use a service binding to the existing Table Worker. BRSTM audio and signed uploads go directly to R2.
+
+From the repository root:
+
+```sh
+node --test kei-projects-site/unified/router.test.mjs
+npx wrangler deploy --config kei-projects-site/unified/wrangler.jsonc
+```
+
+The original Table host still serves its existing OBS source URLs against the same sessions. Editor cookies and local browser settings are stored separately by domain.
+
+## Firebase legacy entry points
 
 1. Use the existing Firebase project `kei-projects-33b53` on the **Spark (no-cost)** plan. Do not attach a billing account.
 2. Open a terminal in `kei-projects-site/`.
@@ -13,20 +26,9 @@ npx firebase-tools login
 npx firebase-tools deploy --only hosting --project kei-projects-33b53
 ```
 
-The Firebase portal is already live; use the manual GitHub Actions workflow for updates.
+Firebase retains the original entry points and redirects visitors to the unified site. The manual GitHub Actions workflow can also deploy this configuration.
 
 Do not run `firebase init` over the existing `firebase.json` unless you intend to regenerate it.
-
-## Stable portal routes
-
-Firebase Hosting uses **temporary 302 redirects** so the portal URLs can be retained when services are migrated later:
-
-| Portal path | Current destination |
-| --- | --- |
-| `/music` | `https://kei-brstm-hub.vercel.app/` |
-| `/lounge` | `https://kei-lounge-cards.vercel.app/` |
-
-The browser follows each redirect to the service's own domain. Table Overlay links directly to its Cloudflare Workers URL.
 
 ## Validation
 
@@ -38,7 +40,7 @@ The pull request also has a GitHub Actions check. It does **not** deploy anythin
 
 After the Firebase URL is live, set **public, nonsecret** environment variables on both existing Vercel projects:
 
-- `NEXT_PUBLIC_KEI_PROJECTS_URL=https://kei-projects-33b53.web.app/` (optional override)
+- `NEXT_PUBLIC_KEI_PROJECTS_URL=https://kei-projects.kei-projects.workers.dev/` (optional override)
 
 The verified links are enabled by default in BRSTM Hub and Lounge Card. No Vercel variable is required; redeploy only if an override is changed.
 

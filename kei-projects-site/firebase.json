@@ -24,13 +24,23 @@
     ],
     "redirects": [
       {
+        "source": "/",
+        "destination": "https://kei-projects.kei-projects.workers.dev/",
+        "type": 302
+      },
+      {
         "source": "/music",
-        "destination": "https://kei-brstm-hub.vercel.app/",
+        "destination": "https://kei-projects.kei-projects.workers.dev/music",
         "type": 302
       },
       {
         "source": "/lounge",
-        "destination": "https://kei-lounge-cards.vercel.app/",
+        "destination": "https://kei-projects.kei-projects.workers.dev/lounge",
+        "type": 302
+      },
+      {
+        "source": "/table",
+        "destination": "https://kei-projects.kei-projects.workers.dev/table",
         "type": 302
       }
     ]

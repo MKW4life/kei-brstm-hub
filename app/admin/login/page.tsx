@@ -40,7 +40,7 @@ export default function AdminLoginPage() {
       <SiteBackdrop />
       <header className="header">
         <div className="headerInner">
-          <a className="logoArea linkLogo" href="/">
+          <a className="logoArea linkLogo" href="/music">
             <div className="logo">♫</div>
             <span>Kei BRSTM Hub</span>
           </a>

@@ -24,6 +24,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Validate Spark Hosting and portal links
         run: node kei-projects-site/scripts/check.mjs
+      - name: Test unified project routing
+        run: node --test kei-projects-site/unified/router.test.mjs
 
   browser-validation:
     if: github.event_name == 'pull_request'

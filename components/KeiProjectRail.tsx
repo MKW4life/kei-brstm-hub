@@ -11,8 +11,8 @@ type KeiProjectRailProps = {
   showVolume?: boolean;
 };
 
-const loungeCardsUrl = "https://kei-lounge-cards.vercel.app/";
-const projectsUrl = process.env.NEXT_PUBLIC_KEI_PROJECTS_URL?.trim() || "https://kei-projects-33b53.web.app/";
+const projectsBase = (process.env.NEXT_PUBLIC_KEI_PROJECTS_URL?.trim() ||
+  "https://kei-projects.kei-projects.workers.dev").replace(/\/+$/, "");
 
 export default function KeiProjectRail(_props: KeiProjectRailProps) {
   const [projectsOpen, setProjectsOpen] = useState(false);
@@ -31,26 +31,19 @@ export default function KeiProjectRail(_props: KeiProjectRailProps) {
 
         {projectsOpen && (
           <div className={styles.projectPanel}>
-            {projectsUrl && (
-              <a className={styles.projectItem} href={projectsUrl}>
-                Kei Projects ホーム
-              </a>
-            )}
+            <a className={styles.projectItem} href={projectsBase + "/"}>
+              Kei Projects ホーム
+            </a>
 
-            <Link className={styles.projectItem} href="/">
+            <Link className={styles.projectItem} href="/music">
               Kei BRSTM Hub
             </Link>
 
-            <a
-              className={styles.projectItem}
-              href={loungeCardsUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
+            <a className={styles.projectItem} href={projectsBase + "/lounge"}>
               Kei Lounge Card
             </a>
 
-            <a className={styles.projectItem} href="https://pitwall-mkw-overlay.kei-projects.workers.dev/" target="_blank" rel="noopener noreferrer">Table Overlay</a>
+            <a className={styles.projectItem} href={projectsBase + "/table"}>Table Overlay</a>
           </div>
         )}
       </div>

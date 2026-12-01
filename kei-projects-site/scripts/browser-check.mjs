@@ -65,7 +65,7 @@ try {
     for (const [text, href] of [
       ["BRSTMを探す", "/music"],
       ["ラウンジカードを開く", "/lounge"],
-      ["テーブルを開く", "/"],
+      ["テーブルを開く", "/table"],
     ]) {
       const link = page.getByRole("link", { name: new RegExp(text) });
       assert.equal(await link.count(), 1);

@@ -1,0 +1,28 @@
+{
+  "rules": [
+    {
+      "allowed": {
+        "origins": [
+          "http://localhost:3000",
+          "https://kei-brstm-hub.vercel.app",
+          "https://kei-projects.kei-projects.workers.dev"
+        ],
+        "methods": ["GET", "HEAD"]
+      },
+      "maxAgeSeconds": 3600
+    },
+    {
+      "allowed": {
+        "origins": [
+          "http://localhost:3000",
+          "https://kei-brstm-hub.vercel.app",
+          "https://kei-projects.kei-projects.workers.dev"
+        ],
+        "methods": ["PUT"],
+        "headers": ["Content-Type"]
+      },
+      "exposeHeaders": ["ETag"],
+      "maxAgeSeconds": 3600
+    }
+  ]
+}

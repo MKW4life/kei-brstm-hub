@@ -2465,7 +2465,7 @@ export default function AdminPage() {
 
   async function handleLogout() {
     await supabase.auth.signOut();
-    router.push("/");
+    router.push("/music");
   }
 
   function renderTags(tags: string) {
@@ -2505,7 +2505,7 @@ export default function AdminPage() {
 
       <header className="header">
         <div className="headerInner">
-          <Link className="logoArea linkLogo" href="/">
+          <Link className="logoArea linkLogo" href="/music">
             <div className="logo">♫</div>
             <span>Kei BRSTM Hub</span>
           </Link>
@@ -2514,7 +2514,7 @@ export default function AdminPage() {
             <Link className="secondaryButton linkButton" href="/admin/brstm-lab">
               BRSTM変換テスト
             </Link>
-            <Link className="secondaryButton linkButton" href="/">
+            <Link className="secondaryButton linkButton" href="/music">
               サイトを見る
             </Link>
 

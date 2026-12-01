@@ -700,7 +700,7 @@ export default function Home() {
               minWidth: 0,
             }}
           >
-            <Link className="logoArea linkLogo" href="/">
+            <Link className="logoArea linkLogo" href="/music">
               <div className="logo">♫</div>
               <span>Kei BRSTM Hub</span>
             </Link>
