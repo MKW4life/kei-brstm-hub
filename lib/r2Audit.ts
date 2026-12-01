@@ -1,3 +1,5 @@
+import type { HubOggCatalog } from "./hubOgg";
+
 export type StoredObject = {
   key: string;
   size: number;
@@ -6,6 +8,16 @@ export type StoredObject = {
 };
 
 export type FileReference = { url: string; label: string };
+
+export function withIndexedAudioReferences(references: FileReference[], catalog: HubOggCatalog) {
+  return references.flatMap(reference => {
+    const source = catalog[reference.url.trim()];
+    if (!source) return [reference];
+    if (typeof source.url !== "string" || !source.url.trim()) throw new Error("Invalid OGG reference.");
+    const ogg = { url: source.url, label: reference.label + " · OGG" };
+    return source.originalRemoved && !source.previewOnly ? [ogg] : [reference, ogg];
+  });
+}
 
 export function auditStorage(objects: StoredObject[], references: FileReference[], publicBaseUrl: string) {
   const base = new URL(`${publicBaseUrl.replace(/\/+$/, "")}/`);

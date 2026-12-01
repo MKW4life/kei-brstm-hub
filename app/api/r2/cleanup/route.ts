@@ -1,6 +1,6 @@
 import {HeadObjectCommand,DeleteObjectCommand} from '@aws-sdk/client-s3';
 import {getR2Config,isAuthenticatedAdminRequest} from '@/lib/r2Server';
-import {loadReferences} from '@/lib/r2References';
+import {loadIndexedReferences} from '@/lib/r2IndexedReferences';
 import {verifyCleanupFile,cleanupUnusedFiles} from '@/lib/r2Cleanup';
 export const runtime='nodejs';
 export const maxDuration=30;
@@ -16,7 +16,8 @@ export async function POST(request:Request){
   if(submitted.some(row=>!row||typeof row.key!=='string'||typeof row.proof!=='string')||new Set(submitted.map(row=>row.key)).size!==submitted.length)throw Error();
  }catch{return Response.json({error:'削除対象を確認してください（1回5件まで）。'},{status:400,headers});}
  try{
-  const {client,bucketName,publicBaseUrl}=getR2Config();
+  const config=getR2Config();
+  const {client,bucketName,publicBaseUrl}=config;
   let files;
   try{files=submitted.map(row=>{const file=verifyCleanupFile(row.proof,process.env.R2_SECRET_ACCESS_KEY!);if(file.key!==row.key)throw Error();return file;});}
   catch{return Response.json({error:'検査結果が期限切れか変更されています。再検査してください。'},{status:409,headers});}
@@ -29,7 +30,7 @@ export async function POST(request:Request){
      return {key,size:current.ContentLength,etag:current.ETag,modifiedAt:current.LastModified.toISOString()};
     }catch(error){if((error as {$metadata?:{httpStatusCode?:number}}).$metadata?.httpStatusCode===404)return null;throw error;}
    },
-   references:async()=>{const current=await loadReferences(request,signal);return current.references;},
+   references:async()=>{const current=await loadIndexedReferences(request,signal,config);return current.references;},
    remove:async key=>{await client.send(new DeleteObjectCommand({Bucket:bucketName,Key:key}),{abortSignal:signal});},
   });
   return Response.json({results},{headers});

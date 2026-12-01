@@ -1,7 +1,12 @@
 import type { LabAudio } from "./brstmLabTypes";
 
 export type BrstmStreamInfo = Pick<LabAudio, "sampleRate" | "channels" | "samples" | "loopStart"> & { codec?: "opus" };
-export type HubOggSource = BrstmStreamInfo & { url: string; oggBytes: number; previewOnly?: boolean };
+export type HubOggSource = BrstmStreamInfo & {
+  url: string;
+  oggBytes: number;
+  previewOnly?: boolean;
+  originalRemoved?: boolean;
+};
 export type HubOggCatalog = Record<string, HubOggSource>;
 export const hubOggIndexKey = "music-ogg/catalog-v1.json";
 
@@ -44,4 +49,13 @@ export function getDirectHubOggSource(value?: string | null): HubOggSource | und
 
 export function getHubOggSource(catalog: HubOggCatalog, brstmUrl?: string | null) {
   return getDirectHubOggSource(brstmUrl) ?? (brstmUrl ? catalog[brstmUrl.trim()] : undefined);
+}
+
+export function withHubLoopType<T extends { brstm_url?: string | null; brstm_lap3_url?: string | null; loop_type: string }>(
+  catalog: HubOggCatalog, track: T,
+): T {
+  const primary = track.brstm_url?.trim() || track.brstm_lap3_url;
+  return track.loop_type !== "no" && getHubOggSource(catalog, primary)?.loopStart === 0
+    ? { ...track, loop_type: "no" }
+    : track;
 }

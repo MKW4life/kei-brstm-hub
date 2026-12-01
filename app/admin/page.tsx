@@ -13,7 +13,8 @@ import { parseUploadFilename } from "@/lib/uploadFilename";
 import { isPreviewExtension, uploadContentType } from "@/lib/audioFiles";
 import { validateBrstm } from "@/lib/packFiles";
 import { decodeLabOgg } from "@/lib/brstmLabConvert";
-import { createDirectHubOggUrl, getDirectHubOggSource } from "@/lib/hubOgg";
+import { createDirectHubOggUrl, getDirectHubOggSource, getHubOggSource, withHubLoopType, type HubOggCatalog } from "@/lib/hubOgg";
+import { getHubOggCatalog } from "@/lib/hubOggClient";
 import { checkLoopForgeOggHeader, pairLoopForgeFiles, type LoopForgeMetadata } from "@/lib/loopForgeImport";
 import TagSearchInput, { type TagSuggestion } from "@/components/TagSearchInput";
 
@@ -649,7 +650,9 @@ export default function AdminPage() {
   const router = useRouter();
 
   const [checking, setChecking] = useState(true);
-  const [tracks, setTracks] = useState<Track[]>([]);
+  const [registeredTracks, setTracks] = useState<Track[]>([]);
+  const [oggCatalog, setOggCatalog] = useState<HubOggCatalog>({});
+  const tracks = useMemo(() => registeredTracks.map(track => withHubLoopType(oggCatalog, track)), [registeredTracks, oggCatalog]);
   const [selectedDeleteIds,setSelectedDeleteIds]=useState<number[]>([]);
   const [bulkDeleteBusy,setBulkDeleteBusy]=useState(false);
   const [packs, setPacks] = useState<MusicPack[]>([]);
@@ -975,8 +978,10 @@ export default function AdminPage() {
     : bulkGroups;
 
   useEffect(() => {
+    const controller = new AbortController();
     async function checkLogin() {
       const { data } = await supabase.auth.getUser();
+      if (controller.signal.aborted) return;
 
       if (!data.user) {
         router.push("/admin/login");
@@ -984,11 +989,21 @@ export default function AdminPage() {
       }
 
       setChecking(false);
+      void getHubOggCatalog(controller.signal).then(catalog => {
+        if (!controller.signal.aborted) setOggCatalog(catalog);
+      }).catch(() => {});
       await Promise.all([loadTracks(), loadPacks(), loadTagDefinitions()]);
     }
 
     checkLogin();
+    return () => controller.abort();
   }, [router]);
+
+  function storedAudioLabel(url: string) {
+    if (!url) return "BRSTMなし";
+    if (getDirectHubOggSource(url)) return "OGG＋JSON";
+    return getHubOggSource(oggCatalog, url)?.originalRemoved ? "OGG" : "BRSTMあり";
+  }
 
   function stopAdminAudio() {
     // Release the player before pausing, so stale events and play() promises
@@ -3484,11 +3499,11 @@ export default function AdminPage() {
                       </p>
                       {track.tags && renderTags(track.tags)}
                       <p>
-                        通常: {getDirectHubOggSource(track.brstm_url) ? "OGG＋JSON" : track.brstm_url ? "BRSTMあり" : "BRSTMなし"} / 通常プレビュー:{" "}
+                        通常: {storedAudioLabel(track.brstm_url)} / 通常プレビュー:{" "}
                         {track.preview_url ? "音源あり" : track.brstm_url ? "⚠️ 音源なし" : "音源なし"}
                       </p>
                       <p>
-                        Lap 3: {getDirectHubOggSource(track.brstm_lap3_url) ? "OGG＋JSON" : track.brstm_lap3_url ? "BRSTMあり" : "BRSTMなし"} / Lap 3プレビュー:{" "}
+                        Lap 3: {storedAudioLabel(track.brstm_lap3_url)} / Lap 3プレビュー:{" "}
                         {track.preview_lap3_url ? "音源あり" : track.brstm_lap3_url ? "⚠️ 音源なし" : "音源なし"}
                       </p>
                       <p>{track.is_published ? "公開中" : "非公開"}</p>

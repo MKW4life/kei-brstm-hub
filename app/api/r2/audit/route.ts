@@ -2,7 +2,7 @@ import { ListObjectsV2Command } from "@aws-sdk/client-s3";
 import { getR2Config, isAuthenticatedAdminRequest } from "@/lib/r2Server";
 import { auditStorage, type StoredObject } from "@/lib/r2Audit";
 
-import {loadReferences} from "@/lib/r2References";
+import {loadIndexedReferences} from "@/lib/r2IndexedReferences";
 import {cleanupBlockedReason,signCleanupFile} from "@/lib/r2Cleanup";
 
 export const runtime = "nodejs";
@@ -14,9 +14,10 @@ export async function GET(request: Request) {
     return Response.json({ error: "Unauthorized" }, { status: 401, headers });
   }
   try {
-    const { client, bucketName, publicBaseUrl } = getR2Config();
+    const config = getR2Config();
+    const { client, bucketName, publicBaseUrl } = config;
     const signal = AbortSignal.timeout(20_000);
-    const { references, counts } = await loadReferences(request, signal);
+    const { references, counts } = await loadIndexedReferences(request, signal, config);
     const objects: StoredObject[] = [];
     let token: string | undefined;
     const seen = new Set<string>();

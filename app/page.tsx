@@ -10,7 +10,7 @@ import TagSearchInput, { normalizeTag, type TagSuggestion } from "@/components/T
 import SiteBackdrop from "@/components/SiteBackdrop";
 import BrstmAudioPlayer from "@/components/BrstmAudioPlayer";
 import { convertHubOgg, getHubOggCatalog } from "@/lib/hubOggClient";
-import { getHubOggSource, isDirectHubOggUrl, type HubOggCatalog, type HubOggSource } from "@/lib/hubOgg";
+import { getHubOggSource, isDirectHubOggUrl, withHubLoopType, type HubOggCatalog, type HubOggSource } from "@/lib/hubOgg";
 import { saveLabBlob } from "@/lib/brstmLabClient";
 
 type Track = {
@@ -230,13 +230,15 @@ export default function Home() {
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
   const [loopOnly, setLoopOnly] = useState(false);
   const [randomTrackId, setRandomTrackId] = useState<number | null>(null);
-  const [tracks, setTracks] = useState<Track[]>([]);
+  const [registeredTracks, setTracks] = useState<Track[]>([]);
   const [packs, setPacks] = useState<MusicPack[]>([]);
   const [tagDefinitions, setTagDefinitions] = useState<TagDefinition[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [preview, setPreview] = useState<PublicPreview | null>(null);
   const [oggCatalog, setOggCatalog] = useState<HubOggCatalog>({});
+  const [oggCatalogReady, setOggCatalogReady] = useState(false);
+  const tracks = useMemo(() => registeredTracks.map(track => withHubLoopType(oggCatalog, track)), [registeredTracks, oggCatalog]);
   const [converting, setConverting] = useState<{ key: string; progress: number } | null>(null);
   const [volume, setVolume] = useState(0.25);
   const playingKey = preview?.key ?? null;
@@ -268,7 +270,9 @@ export default function Home() {
   useEffect(() => {
     const controller = new AbortController();
     void getHubOggCatalog(controller.signal).then(items => {
-      if (!controller.signal.aborted) setOggCatalog(items);
+      if (controller.signal.aborted) return;
+      setOggCatalog(items);
+      setOggCatalogReady(true);
     }).catch(() => {});
     return () => controller.abort();
   }, []);
@@ -571,7 +575,7 @@ export default function Home() {
         : decodeURIComponent(new URL(brstmUrl).pathname.split("/").pop() || "audio.brstm");
       saveLabBlob(new Blob([bytes], { type: "application/octet-stream" }), filename);
     } catch {
-      if (direct) {
+      if (direct || source.originalRemoved) {
         window.alert(t.conversionError);
         return;
       }
@@ -601,6 +605,22 @@ export default function Home() {
     );
   }
 
+  async function downloadWithCatalog(track: Track, version: Version, url: string, key: string) {
+    try {
+      const catalog = await getHubOggCatalog(AbortSignal.timeout(8000));
+      setOggCatalog(catalog);
+      setOggCatalogReady(true);
+      const source = getHubOggSource(catalog, url);
+      if (source && !source.previewOnly) await downloadConverted(track, version, url, source, key);
+      else {
+        void handleDownload(track);
+        window.location.assign(createDownloadUrl(url));
+      }
+    } catch {
+      window.alert(t.conversionError);
+    }
+  }
+
   function renderTrackFileButtons(track: Track, version: Version) {
     const label = version === "normal" ? t.normal : t.lap3;
     const brstmUrl = version === "normal" ? track.brstm_url : track.brstm_lap3_url;
@@ -628,6 +648,11 @@ export default function Home() {
           <button className="downloadButton" type="button" disabled={!!converting}
             onClick={() => void downloadConverted(track, version, brstmUrl, source, key)}>
             {converting?.key === key ? `${Math.round(converting.progress * 100)}%` : t.download}
+          </button>
+        ) : brstmUrl && !isDirectHubOggUrl(brstmUrl) && !oggCatalogReady ? (
+          <button className="downloadButton" type="button" disabled={!!converting}
+            onClick={() => void downloadWithCatalog(track, version, brstmUrl, key)}>
+            {t.download}
           </button>
         ) : brstmUrl && !isDirectHubOggUrl(brstmUrl) ? (
           <a

@@ -104,7 +104,15 @@ const jobs = new Map();
 const failures = [];
 for (const [url, key] of sources) {
   const object = objects.get(key);
-  if (!object) { failures.push({ key, reason: "Original BRSTM missing" }); continue; }
+  if (!object) {
+    const replacement = index.entries[url];
+    const replacementKey = replacement?.url?.startsWith(publicBaseUrl + "/")
+      ? decodeURIComponent(replacement.url.slice(publicBaseUrl.length + 1))
+      : "";
+    if (!replacement?.originalRemoved || objects.get(replacementKey)?.Size !== replacement.oggBytes)
+      failures.push({ key, reason: "Original BRSTM and indexed replacement not available" });
+    continue;
+  }
   const etag = object.ETag?.replaceAll('"', "");
   const fingerprint = etag && /^[\da-f]{32}$/i.test(etag) ? `${object.Size}-${etag}` : key + ":" + etag;
   const group = jobs.get(fingerprint) ?? { key, urls: [] };
