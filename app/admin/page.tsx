@@ -17,7 +17,8 @@ import { decodeLabOgg } from "@/lib/brstmLabConvert";
 import { createDirectHubOggUrl, getDirectHubOggSource, getHubOggSource, withHubLoopType, type HubOggCatalog } from "@/lib/hubOgg";
 import { getHubOggCatalog } from "@/lib/hubOggClient";
 import { checkLoopForgeOggHeader, pairLoopForgeFiles, type LoopForgeMetadata } from "@/lib/loopForgeImport";
-import TagSearchInput, { type TagSuggestion } from "@/components/TagSearchInput";
+import TagSearchInput from "@/components/TagSearchInput";
+import { buildTagAliases, buildTagSuggestions, normalizeTag, type TagDefinition } from "@/lib/tagNames";
 
 type Track = {
   id: number;
@@ -141,11 +142,6 @@ type DuplicateReviewItem = {
   groupKey: string;
   incomingTitle: string;
   matches: DuplicateMatch[];
-};
-
-type TagDefinition = {
-  name: string;
-  name_en: string;
 };
 
 const categories = ["コースBGM", "その他BGM"];
@@ -774,33 +770,11 @@ export default function AdminPage() {
     });
   }, [tagSuggestions, tagManagementStats, tagSortMode, tagSortDirection]);
 
-  const tagSearchSuggestions = useMemo<TagSuggestion[]>(() => {
-    const definitionMap = new Map(
-      tagDefinitions.map((definition) => [
-        definition.name.toLowerCase(),
-        definition.name_en || "",
-      ])
-    );
-
-    return tagSuggestions.map((name) => ({
-      name,
-      name_en: definitionMap.get(name.toLowerCase()) || "",
-    }));
-  }, [tagSuggestions, tagDefinitions]);
-
-  const tagAliasMap = useMemo(() => {
-    const map = new Map<string, string>();
-
-    for (const suggestion of tagSearchSuggestions) {
-      const canonical = suggestion.name.toLowerCase();
-      map.set(canonical, canonical);
-
-      const english = suggestion.name_en?.trim().toLowerCase();
-      if (english) map.set(english, canonical);
-    }
-
-    return map;
-  }, [tagSearchSuggestions]);
+  const tagSearchSuggestions = useMemo(() => buildTagSuggestions(tagSuggestions, tagDefinitions), [tagSuggestions, tagDefinitions]);
+  const tagAliasMap = useMemo(() => buildTagAliases(tagSearchSuggestions), [tagSearchSuggestions]);
+  const tagByName = useMemo(() => new Map(
+    tagSearchSuggestions.map(tag => [normalizeTag(tag.name), tag]),
+  ), [tagSearchSuggestions]);
 
   const tagPickerSuggestions = useMemo(() => {
     const counts = new Map<string, { label: string; count: number }>();
@@ -1214,7 +1188,7 @@ export default function AdminPage() {
     setTagDefinitions(definitions);
     setTagEnglishDrafts(
       Object.fromEntries(
-        definitions.map((definition) => [
+        definitions.filter(definition => definition.name_en.trim()).map((definition) => [
           definition.name,
           definition.name_en || "",
         ])
@@ -1602,7 +1576,7 @@ export default function AdminPage() {
     const seen = new Set<string>();
 
     return splitTagList(value)
-      .map((tag) => tag.toLowerCase())
+      .map(normalizeTag)
       .map((tag) => tagAliasMap.get(tag) ?? tag)
       .filter((tag) => {
         if (seen.has(tag)) return false;
@@ -1620,7 +1594,7 @@ export default function AdminPage() {
     if (requested.length === 0) return true;
 
     const trackTags = new Set(
-      splitTagList(tagsValue).map((tag) => tag.toLowerCase())
+      splitTagList(tagsValue).map(normalizeTag)
     );
 
     return mode === "all"
@@ -1749,9 +1723,7 @@ export default function AdminPage() {
 
       const currentEnglish =
         tagEnglishDrafts[oldTag] ??
-        tagDefinitions.find(
-          (definition) => definition.name.toLowerCase() === oldTag.toLowerCase()
-        )?.name_en ??
+        tagByName.get(normalizeTag(oldTag))?.name_en ??
         "";
 
       await supabase.from("tag_definitions").delete().eq("name", oldTag);
@@ -1789,18 +1761,18 @@ export default function AdminPage() {
   }
 
   async function handleSaveTag(tag: string) {
-    const newTag = (tagDrafts[tag] ?? tag).trim();
+    const names = tagByName.get(normalizeTag(tag));
+    const previousJapanese = names?.name_ja ?? tag;
+    const newTag = (tagDrafts[tag] ?? previousJapanese).trim();
     if (!newTag) {
       setMessage("日本語名を入力してください。");
       return;
     }
 
-    const previousEnglish = tagDefinitions.find(
-      (definition) => definition.name.toLowerCase() === tag.toLowerCase()
-    )?.name_en ?? "";
+    const previousEnglish = names?.name_en ?? "";
     const nextEnglish = (tagEnglishDrafts[tag] ?? previousEnglish).trim();
 
-    if (newTag.toLowerCase() !== tag.toLowerCase()) {
+    if (normalizeTag(newTag) !== normalizeTag(previousJapanese) && normalizeTag(newTag) !== normalizeTag(tag)) {
       await handleRenameTag(tag);
     } else if (nextEnglish !== previousEnglish.trim()) {
       await handleSaveTagEnglish(tag);
@@ -2496,7 +2468,7 @@ export default function AdminPage() {
       <div className="trackTags">
         {tagList.map((tag) => (
           <span className="tag" key={tag}>
-            #{tag}
+            #{tagByName.get(normalizeTag(tag))?.name_ja ?? tag}
           </span>
         ))}
       </div>
@@ -2610,6 +2582,7 @@ export default function AdminPage() {
                   value={bulkCommonTags}
                   onChange={setBulkCommonTags}
                   suggestions={tagPickerSuggestions}
+                  names={tagByName}
                 />
                 <div className="adminActions" style={{ marginTop: "12px" }}>
                   <button className="primaryButton" type="button"
@@ -2826,6 +2799,7 @@ export default function AdminPage() {
                           });
                         }}
                         suggestions={tagPickerSuggestions}
+                        names={tagByName}
                       />
 
                       {(bulkRelatedTagSuggestions.get(group.key)?.length ?? 0) > 0 && (
@@ -3119,6 +3093,7 @@ export default function AdminPage() {
               value={packTags}
               onChange={setPackTags}
               suggestions={tagPickerSuggestions}
+              names={tagByName}
             />
 
             <button
@@ -3402,6 +3377,7 @@ export default function AdminPage() {
                       value={editTags}
                       onChange={setEditTags}
                       suggestions={tagPickerSuggestions}
+                      names={tagByName}
                     />
 
                     <div className="formGrid">
@@ -3772,7 +3748,7 @@ export default function AdminPage() {
                     日本語名
                     <input
                       className="formInput"
-                      value={tagDrafts[tag] ?? tag}
+                      value={tagDrafts[tag] ?? tagByName.get(normalizeTag(tag))?.name_ja ?? tag}
                       onChange={(event) =>
                         setTagDrafts((current) => ({
                           ...current,
@@ -3788,10 +3764,7 @@ export default function AdminPage() {
                       className="formInput"
                       value={
                         tagEnglishDrafts[tag] ??
-                        tagDefinitions.find(
-                          (definition) =>
-                            definition.name.toLowerCase() === tag.toLowerCase()
-                        )?.name_en ??
+                        tagByName.get(normalizeTag(tag))?.name_en ??
                         ""
                       }
                       onChange={(event) =>
@@ -3800,7 +3773,7 @@ export default function AdminPage() {
                           [tag]: event.target.value,
                         }))
                       }
-                      title="空欄の場合は日本語名を表示"
+                      title="空欄の場合は既定の表記を表示"
                     />
                   </label>
 

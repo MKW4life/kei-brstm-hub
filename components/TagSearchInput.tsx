@@ -1,11 +1,7 @@
 "use client";
 
 import { useMemo, useState, type CSSProperties, type KeyboardEvent } from "react";
-
-export type TagSuggestion = {
-  name: string;
-  name_en?: string;
-};
+import { normalizeTag, tagSearchTerms, type TagSuggestion } from "@/lib/tagNames";
 
 type Props = {
   value: string;
@@ -19,10 +15,6 @@ type Props = {
   selectedTags?: readonly string[];
   onSelectTag?: (tag: string) => void;
 };
-
-export function normalizeTag(value: string) {
-  return value.trim().replace(/^#+/, "").toLowerCase();
-}
 
 export default function TagSearchInput({
   value,
@@ -49,7 +41,7 @@ export default function TagSearchInput({
   const matches = useMemo(() => {
     const seen = new Set<string>();
 
-    return suggestions
+    const candidates = suggestions
       .filter((suggestion) => {
         const canonical = normalizeTag(suggestion.name);
         if (!canonical || selectedKeys.has(canonical) || seen.has(canonical)) {
@@ -60,13 +52,13 @@ export default function TagSearchInput({
 
         if (!currentFragment) return true;
 
-        const english = normalizeTag(suggestion.name_en ?? "");
-        return (
-          canonical.includes(currentFragment) ||
-          Boolean(english && english.includes(currentFragment))
-        );
-      })
-      .slice(0, 8);
+        return tagSearchTerms(suggestion).some(term => normalizeTag(term).includes(currentFragment));
+      });
+    if (currentFragment) {
+      const exact = (tag: TagSuggestion) => tagSearchTerms(tag).some(term => normalizeTag(term) === currentFragment);
+      candidates.sort((a, b) => Number(exact(b)) - Number(exact(a)));
+    }
+    return candidates.slice(0, 8);
   }, [suggestions, selectedKeys, currentFragment]);
 
   function choose(suggestion: TagSuggestion) {
@@ -99,8 +91,8 @@ export default function TagSearchInput({
     if (event.key === "Escape") {
       setFocused(false);
     } else if (event.key === "Enter" && focused && currentFragment) {
-      const exact = matches.find(suggestion => normalizeTag(suggestion.name) === currentFragment ||
-        normalizeTag(suggestion.name_en ?? "") === currentFragment);
+      const exact = matches.find(suggestion => normalizeTag(suggestion.name) === currentFragment) ??
+        matches.find(suggestion => tagSearchTerms(suggestion).some(term => normalizeTag(term) === currentFragment));
       const suggestion = exact ?? matches[0];
       if (!suggestion && !onSelectTag) return;
       event.preventDefault();
@@ -157,14 +149,8 @@ export default function TagSearchInput({
           }}
         >
           {matches.map((suggestion) => {
-            const primary =
-              language === "en" && suggestion.name_en?.trim()
-                ? suggestion.name_en.trim()
-                : suggestion.name;
-            const secondary =
-              language === "en" && suggestion.name_en?.trim()
-                ? suggestion.name
-                : suggestion.name_en?.trim() || "";
+            const primary = language === "en" ? suggestion.name_en : suggestion.name_ja;
+            const secondary = language === "en" ? suggestion.name_ja : suggestion.name_en;
 
             return (
               <button
@@ -189,7 +175,7 @@ export default function TagSearchInput({
                 }}
               >
                 <span>#{primary}</span>
-                {secondary && (
+                {secondary !== primary && (
                   <span style={{ fontSize: "11px", color: "#71717a" }}>
                     {secondary}
                   </span>

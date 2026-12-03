@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { normalizeTag, tagSearchTerms, type TagSuggestion } from "@/lib/tagNames";
 import styles from "./AdminTagPicker.module.css";
 
 type AdminTagPickerProps = {
@@ -8,6 +9,7 @@ type AdminTagPickerProps = {
   value: string;
   onChange: (value: string) => void;
   suggestions: string[];
+  names?: ReadonlyMap<string, TagSuggestion>;
 };
 
 function parseTags(value: string) {
@@ -30,6 +32,7 @@ export default function AdminTagPicker({
   value,
   onChange,
   suggestions,
+  names,
 }: AdminTagPickerProps) {
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState(false);
@@ -41,14 +44,15 @@ export default function AdminTagPicker({
   );
 
   const available = useMemo(() => {
-    const keyword = query.trim().toLowerCase();
+    const keyword = normalizeTag(query);
 
     return suggestions.filter((tag) => {
       if (selectedKeys.has(tag.toLowerCase())) return false;
       if (!keyword) return true;
-      return tag.toLowerCase().includes(keyword);
+      const labels = names?.get(normalizeTag(tag));
+      return (labels ? tagSearchTerms(labels) : [tag]).some(value => normalizeTag(value).includes(keyword));
     });
-  }, [suggestions, selectedKeys, query]);
+  }, [suggestions, selectedKeys, query, names]);
 
   const visibleSuggestions = query.trim()
     ? available.slice(0, 30)
@@ -76,12 +80,19 @@ export default function AdminTagPicker({
     commit(selected.filter((item) => item.toLowerCase() !== tag.toLowerCase()));
   }
 
-  const exactExisting = suggestions.find(
-    (tag) => tag.toLowerCase() === query.trim().replace(/^#+/, "").toLowerCase()
-  );
+  const normalizedQuery = normalizeTag(query);
+  const exactExisting = suggestions.find(tag => normalizeTag(tag) === normalizedQuery) ??
+    suggestions.find(tag => {
+      const labels = names?.get(normalizeTag(tag));
+      return labels && tagSearchTerms(labels).some(value => normalizeTag(value) === normalizedQuery);
+    });
   const canCreate =
-    query.trim().replace(/^#+/, "").length > 0 &&
-    !selectedKeys.has(query.trim().replace(/^#+/, "").toLowerCase());
+    normalizedQuery.length > 0 &&
+    !selectedKeys.has((exactExisting ?? normalizedQuery).toLowerCase());
+
+  function labelFor(tag: string) {
+    return names?.get(normalizeTag(tag))?.name_ja ?? tag;
+  }
 
   return (
     <div className={styles.root}>
@@ -100,7 +111,7 @@ export default function AdminTagPicker({
               onClick={() => removeTag(tag)}
               title="クリックで外す"
             >
-              #{tag}<span aria-hidden="true"> ×</span>
+              #{labelFor(tag)}<span aria-hidden="true"> ×</span>
             </button>
           ))}
         </div>
@@ -152,7 +163,7 @@ export default function AdminTagPicker({
               className={styles.suggestionTag}
               onClick={() => addTag(tag)}
             >
-              #{tag}
+              #{labelFor(tag)}
             </button>
           ))}
 

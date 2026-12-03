@@ -6,7 +6,8 @@ import { supabase } from "@/lib/supabase";
 import KeiProjectRail from "@/components/KeiProjectRail";
 import PackCreator from "@/components/PackCreator";
 import VolumeControl from "@/components/VolumeControl";
-import TagSearchInput, { normalizeTag, type TagSuggestion } from "@/components/TagSearchInput";
+import TagSearchInput from "@/components/TagSearchInput";
+import { buildTagAliases, buildTagSuggestions, normalizeTag, tagSearchText, type TagDefinition } from "@/lib/tagNames";
 import SiteBackdrop from "@/components/SiteBackdrop";
 import BrstmAudioPlayer from "@/components/BrstmAudioPlayer";
 import { convertHubOgg, getHubOggCatalog } from "@/lib/hubOggClient";
@@ -46,11 +47,6 @@ type PublicPreview = {
   url: string;
   source?: HubOggSource;
   fallback?: string;
-};
-
-type TagDefinition = {
-  name: string;
-  name_en: string;
 };
 
 const translations = {
@@ -187,7 +183,7 @@ function parseTagSearch(
 
   return value
     .split(",")
-    .map((tag) => tag.trim().replace(/^#/, "").toLowerCase())
+    .map(normalizeTag)
     .filter(Boolean)
     .map((tag) => aliasMap?.get(tag) ?? tag)
     .filter((tag) => {
@@ -209,7 +205,7 @@ function matchesTagSearch(
   const tags = new Set(
     (tagsValue || "No tag")
       .split(",")
-      .map((tag) => tag.trim().replace(/^#/, "").toLowerCase())
+      .map(normalizeTag)
       .filter(Boolean)
   );
 
@@ -367,71 +363,21 @@ export default function Home() {
     return language === "en" ? track.title_en || track.title : track.title;
   }
 
-  const tagSearchSuggestions = useMemo<TagSuggestion[]>(() => {
-    const names = new Map<string, string>();
-
-    const collect = (value: string) => {
-      for (const raw of (value || "No tag").split(",")) {
-        const name = raw.trim();
-        if (!name) continue;
-        const key = name.toLowerCase();
-        if (!names.has(key)) names.set(key, name);
-      }
-    };
-
-    tracks.forEach((track) => collect(track.tags));
-    packs.forEach((pack) => collect(pack.tags));
-    tagDefinitions.forEach((definition) => {
-      const name = definition.name.trim();
-      if (!name) return;
-      const key = name.toLowerCase();
-      if (!names.has(key)) names.set(key, name);
-    });
-
-    const definitionMap = new Map(
-      tagDefinitions.map((definition) => [
-        definition.name.toLowerCase(),
-        definition.name_en || "",
-      ])
-    );
-
-    return Array.from(names.values())
-      .map((name) => ({
-        name,
-        name_en: definitionMap.get(name.toLowerCase()) || "",
-      }))
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }, [tracks, packs, tagDefinitions]);
-
-  const tagAliasMap = useMemo(() => {
-    const map = new Map(tagSearchSuggestions.map(({ name }) => [normalizeTag(name), normalizeTag(name)]));
-
-    for (const suggestion of tagSearchSuggestions) {
-      const english = normalizeTag(suggestion.name_en ?? "");
-      if (english && !map.has(english)) map.set(english, normalizeTag(suggestion.name));
-    }
-
-    return map;
-  }, [tagSearchSuggestions]);
-
-  const tagEnglishMap = useMemo(
-    () =>
-      new Map(
-        tagDefinitions.map((definition) => [
-          definition.name.toLowerCase(),
-          definition.name_en || "",
-        ])
-      ),
-    [tagDefinitions]
-  );
+  const tagSearchSuggestions = useMemo(() => buildTagSuggestions(
+    [...tracks, ...packs].map(item => item.tags || "No tag"), tagDefinitions,
+  ).sort((a, b) => a.name.localeCompare(b.name)), [tracks, packs, tagDefinitions]);
+  const tagAliasMap = useMemo(() => buildTagAliases(tagSearchSuggestions), [tagSearchSuggestions]);
+  const tagByName = useMemo(() => new Map(
+    tagSearchSuggestions.map(tag => [normalizeTag(tag.name), tag]),
+  ), [tagSearchSuggestions]);
 
   function getDisplayTagName(tag: string) {
-    if (language !== "en") return tag;
-    return tagEnglishMap.get(tag.toLowerCase())?.trim() || tag;
+    const labels = tagByName.get(normalizeTag(tag));
+    return (language === "en" ? labels?.name_en : labels?.name_ja) || tag;
   }
 
   const filteredTracks = useMemo(() => {
-    const keyword = query.trim().toLowerCase();
+    const keyword = normalizeTag(query);
 
     const direction = sortDirection === "asc" ? 1 : -1;
 
@@ -446,13 +392,13 @@ export default function Home() {
           track.title,
           track.title_en,
           track.category,
-          track.tags,
+          tagSearchText(track.tags, tagByName),
           getLoopValue(track.loop_type),
         ]
           .join(" ")
           .toLowerCase();
 
-        return searchableText.includes(keyword);
+        return normalizeTag(searchableText).includes(keyword);
       })
       .sort((a, b) => {
         if (sort === "name") {
@@ -473,6 +419,7 @@ export default function Home() {
     tagQuery,
     tagMatchMode,
     tagAliasMap,
+    tagByName,
     language,
   ]);
 
@@ -482,12 +429,12 @@ export default function Home() {
   }, [filteredTracks, randomTrackId]);
 
   const visiblePacks = useMemo(() => {
-    const keyword = query.trim().toLowerCase();
+    const keyword = normalizeTag(query);
     const direction = sortDirection === "asc" ? 1 : -1;
 
     return [...packs]
       .filter((pack) =>
-        [pack.title, pack.tags].join(" ").toLowerCase().includes(keyword)
+        normalizeTag([pack.title, tagSearchText(pack.tags, tagByName)].join(" ")).includes(keyword)
       )
       .filter((pack) =>
         matchesTagSearch(pack.tags, tagQuery, tagMatchMode, tagAliasMap)
@@ -499,7 +446,7 @@ export default function Home() {
 
         return a.created_at.localeCompare(b.created_at) * direction;
       });
-  }, [packs, query, tagQuery, tagMatchMode, tagAliasMap, sort, sortDirection]);
+  }, [packs, query, tagQuery, tagMatchMode, tagAliasMap, tagByName, sort, sortDirection]);
 
   const categories = [
     { value: "すべて" as CategoryFilter, label: t.all },

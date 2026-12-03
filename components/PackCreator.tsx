@@ -8,7 +8,8 @@ import { getHubOggSource, type HubOggCatalog } from "@/lib/hubOgg";
 import { getHubBrstm } from "@/lib/hubOggClient";
 import { createPackDraftHistory, packDraftReducer, type Lap3Override, type PackDraft } from "@/lib/packDraftHistory";
 import { createStoredZip, type ZipEntry } from "@/lib/simpleZip";
-import TagSearchInput, { type TagSuggestion } from "@/components/TagSearchInput";
+import TagSearchInput from "@/components/TagSearchInput";
+import { buildTagAliases, buildTagSuggestions, normalizeTag, type TagDefinition } from "@/lib/tagNames";
 import styles from "./PackCreator.module.css";
 
 type PackTrack = {
@@ -44,11 +45,6 @@ function previewForVersion(track: PackTrack, version: Lap3Version, catalog: HubO
   return getHubOggSource(catalog, original)?.url ?? (version === "lap3" ? track.preview_lap3_url : track.preview_url);
 }
 
-type TagDefinition = {
-  name: string;
-  name_en: string;
-};
-
 function displayTrackTitle(track: PackTrack, language: "ja" | "en") {
   return language === "en" ? track.title_en || track.title : track.title;
 }
@@ -65,7 +61,7 @@ function parseTagSearch(
 
   return value
     .split(",")
-    .map((tag) => tag.trim().replace(/^#/, "").toLowerCase())
+    .map(normalizeTag)
     .filter(Boolean)
     .map((tag) => aliasMap?.get(tag) ?? tag)
     .filter((tag) => {
@@ -87,7 +83,7 @@ function matchesTagSearch(
   const tags = new Set(
     (tagsValue || "No tag")
       .split(",")
-      .map((tag) => tag.trim().replace(/^#/, "").toLowerCase())
+      .map(normalizeTag)
       .filter(Boolean)
   );
 
@@ -221,53 +217,10 @@ export default function PackCreator({
     [tracks]
   );
 
-  const tagSearchSuggestions = useMemo<TagSuggestion[]>(() => {
-    const names = new Map<string, string>();
-
-    for (const track of tracks) {
-      for (const raw of (track.tags || "No tag").split(",")) {
-        const name = raw.trim();
-        if (!name) continue;
-        const key = name.toLowerCase();
-        if (!names.has(key)) names.set(key, name);
-      }
-    }
-
-    for (const definition of tagDefinitions) {
-      const name = definition.name.trim();
-      if (!name) continue;
-      const key = name.toLowerCase();
-      if (!names.has(key)) names.set(key, name);
-    }
-
-    const definitionMap = new Map(
-      tagDefinitions.map((definition) => [
-        definition.name.toLowerCase(),
-        definition.name_en || "",
-      ])
-    );
-
-    return Array.from(names.values())
-      .map((name) => ({
-        name,
-        name_en: definitionMap.get(name.toLowerCase()) || "",
-      }))
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }, [tracks, tagDefinitions]);
-
-  const tagAliasMap = useMemo(() => {
-    const map = new Map<string, string>();
-
-    for (const suggestion of tagSearchSuggestions) {
-      const canonical = suggestion.name.toLowerCase();
-      map.set(canonical, canonical);
-
-      const english = suggestion.name_en?.trim().toLowerCase();
-      if (english) map.set(english, canonical);
-    }
-
-    return map;
-  }, [tagSearchSuggestions]);
+  const tagSearchSuggestions = useMemo(() => buildTagSuggestions(
+    tracks.map(track => track.tags || "No tag"), tagDefinitions,
+  ).sort((a, b) => a.name.localeCompare(b.name)), [tracks, tagDefinitions]);
+  const tagAliasMap = useMemo(() => buildTagAliases(tagSearchSuggestions), [tagSearchSuggestions]);
 
   const compareTracks = useMemo(() => {
     const titleOrder = new Intl.Collator(language, { numeric: true });
