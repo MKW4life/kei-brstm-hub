@@ -45,7 +45,7 @@ check("Legacy Firebase entry points lead to the same paths on the unified host",
 });
 
 check("Kei's profile replaces the retired links and is visible without JavaScript", () => {
-  assert.match(html, /<h2[^>]*>Keiについて<\/h2>/);
+  assert.match(html, /<h2 id="kei-title">Kei<\/h2>/);
   assert.doesNotMatch(html, /Track Stats|Item Overlay|href="\/stats"|href="\/lounge\/item-counter"/);
   assert.doesNotMatch(html, /<script\b/i);
   assert.doesNotMatch(html, /hasumimihate\.chatgpt\.site/);

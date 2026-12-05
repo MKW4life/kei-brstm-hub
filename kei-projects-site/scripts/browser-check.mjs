@@ -60,7 +60,7 @@ try {
     assert.equal(await page.title(), "Kei Projects");
     assert.equal(await page.getByRole("heading", { name: "Kei Projects" }).count(), 1);
     assert.equal(await page.locator(".project-card:visible").count(), 3);
-    assert.equal(await page.getByRole("heading", { name: "Keiについて" }).isVisible(), true);
+    assert.equal(await page.getByRole("heading", { name: "Kei", exact: true }).isVisible(), true);
     assert.equal(await page.getByRole("link", { name: /Item Overlay|Track Stats/ }).count(), 0);
     for (const [text, href] of [
       ["BRSTMを探す", "/music"],
