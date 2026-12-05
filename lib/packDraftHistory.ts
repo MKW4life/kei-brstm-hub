@@ -4,6 +4,17 @@ export type PackDraft = {
   lap3Overrides: Record<string, Lap3Override>;
 };
 
+export function getUsedTrackIds({ assignments, lap3Overrides }: PackDraft, excludeSlotKey?: string) {
+  const used = new Set<number>();
+  for (const [key, trackId] of Object.entries(assignments)) {
+    if (key === excludeSlotKey || trackId == null) continue;
+    used.add(trackId);
+    const override = lap3Overrides[key];
+    if (override) used.add(override.trackId);
+  }
+  return used;
+}
+
 const historyLimit = 40;
 const emptyDraft: PackDraft = { assignments: {}, lap3Overrides: {} };
 

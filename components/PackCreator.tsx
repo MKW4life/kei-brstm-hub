@@ -6,7 +6,7 @@ import { assignmentKey, battleGroups, optionGroups, raceGroups, type Slot, type 
 import { extraSceneGroups, labPackGroups as allGroups } from "@/lib/brstmLabSlots";
 import { getHubOggSource, type HubOggCatalog } from "@/lib/hubOgg";
 import { getHubBrstm } from "@/lib/hubOggClient";
-import { createPackDraftHistory, packDraftReducer, type Lap3Override, type PackDraft } from "@/lib/packDraftHistory";
+import { createPackDraftHistory, getUsedTrackIds, packDraftReducer, type Lap3Override, type PackDraft } from "@/lib/packDraftHistory";
 import { createStoredZip, type ZipEntry } from "@/lib/simpleZip";
 import TagSearchInput from "@/components/TagSearchInput";
 import { buildTagAliases, buildTagSuggestions, normalizeTag, type TagDefinition } from "@/lib/tagNames";
@@ -114,7 +114,8 @@ export default function PackCreator({
   ) => void;
 }) {
   const [history, dispatch] = useReducer(packDraftReducer, undefined, () => createPackDraftHistory());
-  const { assignments, lap3Overrides } = history.current;
+  const draft = history.current;
+  const { assignments, lap3Overrides } = draft;
   const [lap3EditorSlot, setLap3EditorSlot] = useState<Slot | null>(null);
   const [lap3DraftTrackId, setLap3DraftTrackId] = useState<number | null>(null);
   const [lap3DraftVersion, setLap3DraftVersion] = useState<Lap3Version>("normal");
@@ -127,6 +128,7 @@ export default function PackCreator({
   const [loopOnly, setLoopOnly] = useState(false);
   const [unassignedOnly, setUnassignedOnly] = useState(false);
   const [bothVersionsOnly, setBothVersionsOnly] = useState(false);
+  const [hideUsedTracks, setHideUsedTracks] = useState(false);
   const [trackSort, setTrackSort] = useState<TrackSort>("titleAsc");
   const [selectedTrackId, setSelectedTrackId] = useState<number | null>(null);
   const [building, setBuilding] = useState(false);
@@ -222,6 +224,13 @@ export default function PackCreator({
   ).sort((a, b) => a.name.localeCompare(b.name)), [tracks, tagDefinitions]);
   const tagAliasMap = useMemo(() => buildTagAliases(tagSearchSuggestions), [tagSearchSuggestions]);
 
+  const usedTrackIds = useMemo(() => getUsedTrackIds(draft), [draft]);
+  const lap3SlotKey = lap3EditorSlot ? assignmentKey(lap3EditorSlot) : undefined;
+  const lap3UsedTrackIds = useMemo(
+    () => getUsedTrackIds(draft, lap3SlotKey),
+    [draft, lap3SlotKey]
+  );
+
   const compareTracks = useMemo(() => {
     const titleOrder = new Intl.Collator(language, { numeric: true });
 
@@ -253,10 +262,21 @@ export default function PackCreator({
     </label>
   );
 
+  const usedTracksFilter = (
+    <button
+      type="button"
+      aria-pressed={hideUsedTracks}
+      onClick={() => setHideUsedTracks((current) => !current)}
+    >
+      {language === "ja" ? "使用済みの曲を隠す" : "Hide used tracks"}
+    </button>
+  );
+
   const filteredTracks = useMemo(() => {
     const keyword = query.trim().toLowerCase();
 
     return tracks
+      .filter((track) => !hideUsedTracks || !usedTrackIds.has(track.id))
       .filter((track) =>
         [
           track.title,
@@ -275,18 +295,19 @@ export default function PackCreator({
         !bothVersionsOnly || (track.brstm_url?.trim() && track.brstm_lap3_url?.trim())
       )
       .sort(compareTracks);
-  }, [tracks, query, tagQuery, tagMatchMode, tagAliasMap, loopOnly, bothVersionsOnly, compareTracks]);
+  }, [tracks, hideUsedTracks, usedTrackIds, query, tagQuery, tagMatchMode, tagAliasMap, loopOnly, bothVersionsOnly, compareTracks]);
 
   const lap3Candidates = useMemo(() => {
     const keyword = lap3Query.trim().toLocaleLowerCase();
     return tracks
+      .filter((track) => !hideUsedTracks || !lap3UsedTrackIds.has(track.id))
       .filter((track) => track.brstm_url || track.brstm_lap3_url)
       .filter((track) =>
         [track.title, track.title_en, track.category].join(" ").toLocaleLowerCase().includes(keyword)
       )
       .filter(track=>matchesTagSearch(track.tags,lap3TagQuery,lap3TagMode,tagAliasMap))
       .sort(compareTracks);
-  }, [tracks, lap3Query, lap3TagQuery, lap3TagMode, tagAliasMap, compareTracks]);
+  }, [tracks, hideUsedTracks, lap3UsedTrackIds, lap3Query, lap3TagQuery, lap3TagMode, tagAliasMap, compareTracks]);
 
   const lap3DraftTrack = lap3DraftTrackId != null ? trackMap.get(lap3DraftTrackId) : null;
   const lap3DraftValid = Boolean(lap3DraftTrack && brstmForVersion(lap3DraftTrack, lap3DraftVersion));
@@ -359,7 +380,7 @@ export default function PackCreator({
     editDraft(current => current.assignments[key] === trackId ? current : {
       ...current, assignments: { ...current.assignments, [key]: trackId },
     });
-    setSelectedTrackId(trackId);
+    setSelectedTrackId(hideUsedTracks ? null : trackId);
   }
 
   function clearSlot(slot: Slot) {
@@ -385,7 +406,7 @@ export default function PackCreator({
   }
 
   function handleSlotClick(slot: Slot) {
-    if (selectedTrackId != null) {
+    if (selectedTrackId != null && (!hideUsedTracks || !usedTrackIds.has(selectedTrackId))) {
       assignTrack(slot, selectedTrackId);
     }
   }
@@ -732,6 +753,7 @@ export default function PackCreator({
             >
               {language === "ja" ? "Lap 3あり" : "Has Lap 3"}
             </button>
+            {usedTracksFilter}
           </div>
 
           <p className={styles.help}>
@@ -1021,6 +1043,7 @@ export default function PackCreator({
                   <select aria-label={language==="ja"?"Lap3タグの一致条件":"Lap3 tag matching"} value={lap3TagMode} onChange={event=>setLap3TagMode(event.target.value as "all"|"any")}><option value="all">{language==="ja"?"すべて含む":"Match all"}</option><option value="any">{language==="ja"?"1つでも一致":"Match any"}</option></select>
                 </div>
                 {sortControl}
+                <div className={styles.trackFilters}>{usedTracksFilter}</div>
                 <div className={styles.lap3TrackList}>
                   {lap3Candidates.map((track) => (
                     <div
