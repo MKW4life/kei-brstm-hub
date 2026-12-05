@@ -268,7 +268,7 @@ export default function PackCreator({
       aria-pressed={hideUsedTracks}
       onClick={() => setHideUsedTracks((current) => !current)}
     >
-      {language === "ja" ? "未使用のみ" : "Unused only"}
+      {language === "ja" ? "未使用のみ" : "Unused"}
     </button>
   );
 
