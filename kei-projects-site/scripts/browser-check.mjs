@@ -60,7 +60,11 @@ try {
     assert.equal(await page.title(), "Kei Projects");
     assert.equal(await page.getByRole("heading", { name: "Kei Projects" }).count(), 1);
     assert.equal(await page.locator(".project-card:visible").count(), 3);
-    assert.equal(await page.getByRole("heading", { name: "Kei", exact: true }).isVisible(), true);
+    const social = page.getByRole("region", { name: "KeiのSNS" });
+    assert.equal(await social.isVisible(), true);
+    assert.equal(await social.getByRole("heading").count(), 0);
+    assert.equal(await social.getByRole("link").count(), 5);
+    assert.doesNotMatch(await page.locator("main").innerText(), /↗/);
     assert.equal(await page.getByRole("link", { name: /Item Overlay|Track Stats/ }).count(), 0);
     for (const [text, href] of [
       ["BRSTMを探す", "/music"],
