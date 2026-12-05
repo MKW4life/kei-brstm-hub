@@ -10,6 +10,7 @@ import AdminBulkDelete from "@/components/AdminBulkDelete";
 import AdminStorageUsage from "@/components/AdminStorageUsage";
 import AdminAudioFileField from "@/components/AdminAudioFileField";
 import SiteBackdrop from "@/components/SiteBackdrop";
+import HelpTip from "@/components/HelpTip";
 import { parseUploadFilename } from "@/lib/uploadFilename";
 import { isPreviewExtension, uploadContentType } from "@/lib/audioFiles";
 import { validateBrstm } from "@/lib/packFiles";
@@ -2543,21 +2544,24 @@ export default function AdminPage() {
           </summary>
           <div className="adminSectionBody">
 
-          <p className="formMessage">
-            ファイル名の途中に単独の <code>3</code> が入っていても、
-            その <code>3</code> を除いた名前のファイルが同時に存在する場合だけ
-            Lap 3 として同じ曲にまとめます。
-            判定が違う場合は、各ファイルの「所属曲」と「役割」を変更できます。
-            別の所属曲へ移動したファイルは、自動的にその曲のLap 3として扱います。
-          </p>
-
-          <p className="formMessage">
-            日英名の自動入力: <code>日本語曲名 __ English Title.brstm</code>
-            <br />Lap 3: <code>日本語曲名 __ English Title [Lap3].brstm</code>（MP3・OGGも同じ名前）
-          </p>
-          <label className="formLabel">
-            BRSTM / OGG＋JSON / プレビュー音源
+          <div className="formLabel">
+            <div className="helpTitle">
+              <label htmlFor="bulk-audio-files">BRSTM / OGG＋JSON / プレビュー音源</label>
+              <HelpTip label="一括追加するファイルの選び方">
+                <p>LoopForgeの「BRSTM Hub用」で出力したOGGと同名のJSONを一緒に選択してください。</p>
+                <p>
+                  日英名は <code>日本語曲名 __ English Title.brstm</code> から自動入力します。
+                  Lap 3は <code>日本語曲名 __ English Title [Lap3].brstm</code> にします。
+                </p>
+                <p>同名のMP3・OGGをBRSTMと一緒に選ぶと、プレビューに自動で割り当てます。</p>
+                <p>
+                  ファイル名の途中に単独の <code>3</code> がある場合、<code>3</code> を除いた同名ファイルがあればLap 3にまとめます。
+                  判定は各ファイルの「所属曲」と「役割」で変更できます。別の曲へ移したファイルは、その曲のLap 3になります。
+                </p>
+              </HelpTip>
+            </div>
             <input
+              id="bulk-audio-files"
               className="formInput"
               type="file"
               accept=".brstm,.mp3,.ogg,.json"
@@ -2569,9 +2573,8 @@ export default function AdminPage() {
                 void handleBulkFiles(files);
               }}
             />
-          </label>
+          </div>
 
-          <p className="formMessage">LoopForgeの「BRSTM Hub用」で出力したOGGと同名のJSONを一緒に選択してください。</p>
           {(bulkReading || message) && <p className="formMessage" role="status">{bulkReading ? "JSONを確認中…" : message}</p>}
 
           {bulkGroups.length > 0 && (
@@ -3028,9 +3031,6 @@ export default function AdminPage() {
             </>
           )}
 
-          <p className="formMessage">
-            プレビューはMP3・OGGに対応しています。同じ名前のBRSTMと一緒に選択すると自動で割り当てます。
-          </p>
           </div>
         </details>
 

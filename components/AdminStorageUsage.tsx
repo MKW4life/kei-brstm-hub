@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import styles from "./AdminStorageUsage.module.css";
 import AdminStorageAudit from "./AdminStorageAudit";
+import HelpTip from "./HelpTip";
 
 type Usage = {
   usedBytes: number;
@@ -58,7 +59,12 @@ export default function AdminStorageUsage() {
   return (
     <section className={styles.panel} aria-label="ストレージ容量" aria-busy={loading}>
       <div className={styles.heading}>
-        <h2>ストレージ容量 <span>Cloudflare R2</span></h2>
+        <div className="helpTitle">
+          <h2>ストレージ容量 <span>Cloudflare R2</span></h2>
+          <HelpTip label="ストレージ無料枠について">
+            無料枠の目安は10 GBです。実際の利用量はアカウント全体の月平均で計算されます。
+          </HelpTip>
+        </div>
         <button className="primaryButton" type="button" disabled={loading} onClick={refresh}>
           {loading ? "取得中…" : "更新"}
         </button>
@@ -74,7 +80,6 @@ export default function AdminStorageUsage() {
         <p className={styles.note}>このサイトのバケット全体 · {new Date(usage.measuredAt).toLocaleString("ja-JP")} 時点</p>
       </>}
       {error && <p role="alert" className={styles.warning}>{error}{usage ? " 表示値は前回取得時のものです。" : ""}</p>}
-      <p className={styles.note}>10 GBは無料枠の目安で、保存容量の上限ではありません。実際の無料枠はアカウント全体の月平均使用量で計算されます。</p>
       <AdminStorageAudit onChanged={refresh} />
     </section>
   );

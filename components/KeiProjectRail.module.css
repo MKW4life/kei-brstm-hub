@@ -17,24 +17,26 @@
   min-height: 42px;
   padding: 0 14px;
   border-radius: 12px;
-  border: 1px solid rgba(118, 145, 255, 0.42);
-  background:
-    linear-gradient(180deg, rgba(18, 20, 45, 0.96), rgba(8, 10, 23, 0.96));
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.34);
-  color: #fff;
+  border: 1px solid #39393f;
+  background: #18181b;
+  box-shadow: var(--control-inset);
+  color: #d4d4d8;
   font-size: 11px;
   font-weight: 800;
   cursor: pointer;
+  transition: background-color 180ms ease, box-shadow 180ms ease;
 }
+
+.projectButton:is(:hover, :focus-visible),
+.projectButton[aria-expanded="true"] { background: #27272a; }
 
 .projectPanel {
   margin-top: 6px;
   min-width: 190px;
   padding: 10px;
   border-radius: 14px;
-  border: 1px solid rgba(118, 145, 255, 0.25);
-  background:
-    linear-gradient(180deg, rgba(9, 11, 26, 0.98), rgba(5, 7, 18, 0.98));
+  border: 1px solid #39393f;
+  background: #18181b;
   box-shadow: 0 18px 40px rgba(0, 0, 0, 0.42);
 }
 
@@ -48,8 +50,14 @@
   font-weight: 800;
 }
 
-.projectItem:hover {
-  background: rgba(255, 255, 255, 0.05);
+.projectItem:is(:hover, :focus-visible) {
+  background: #27272a;
+  box-shadow: var(--control-glow);
+}
+
+.projectItem:focus-visible {
+  outline: 2px solid #a1e7f5;
+  outline-offset: 2px;
 }
 
 @media (max-width: 760px) {

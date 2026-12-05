@@ -9,6 +9,7 @@ import { getHubBrstm } from "@/lib/hubOggClient";
 import { createPackDraftHistory, getUsedTrackIds, packDraftReducer, type Lap3Override, type PackDraft } from "@/lib/packDraftHistory";
 import { createStoredZip, type ZipEntry } from "@/lib/simpleZip";
 import TagSearchInput from "@/components/TagSearchInput";
+import HelpTip from "@/components/HelpTip";
 import { buildTagAliases, buildTagSuggestions, normalizeTag, type TagDefinition } from "@/lib/tagNames";
 import styles from "./PackCreator.module.css";
 
@@ -671,8 +672,13 @@ export default function PackCreator({
       <div className={styles.topGrid}>
         <aside className={styles.libraryPanel}>
           <div className={styles.panelHeader}>
-            <div>
+            <div className="helpTitle">
               <h2>{language === "ja" ? "曲を選ぶ" : "Choose tracks"}</h2>
+              <HelpTip label={language === "ja" ? "曲の割り当て方法" : "How to assign tracks"}>
+                {language === "ja"
+                  ? "曲をドラッグして右のスロットへ置きます。曲を選んでからスロットをクリックしても設定できます。"
+                  : "Drag a track into a slot, or select a track and then click a slot."}
+              </HelpTip>
             </div>
             <span>
               {filteredTracks.length}
@@ -755,12 +761,6 @@ export default function PackCreator({
             </button>
             {usedTracksFilter}
           </div>
-
-          <p className={styles.help}>
-            {language === "ja"
-              ? "曲をドラッグして右のスロットへ置きます。クリック選択 → スロットをクリックでも設定できます。"
-              : "Drag a track into a slot. You can also select a track, then click a slot."}
-          </p>
 
           <div className={styles.trackPalette}>
             {filteredTracks.length === 0 && (
