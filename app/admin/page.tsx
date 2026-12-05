@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
@@ -118,15 +118,6 @@ const audioSlots = [
 ] as const;
 type AudioColumn = (typeof audioSlots)[number]["column"];
 type TrackAudioFiles = Partial<Record<AudioColumn, string>>;
-
-function getMissingTrackPreviews(track: Track): string[] {
-  const missing: string[] = [];
-  if (track.brstm_url && !track.preview_url) missing.push("通常プレビュー音源");
-  if (track.brstm_lap3_url && !track.preview_lap3_url) {
-    missing.push("Lap 3プレビュー音源");
-  }
-  return missing;
-}
 
 type DuplicateMatch = {
   id: number;
@@ -644,6 +635,26 @@ function getStoragePathFromPublicUrl(bucket: string, publicUrl: string) {
   }
 }
 
+const adminSectionTitles = {
+  "admin-storage": "ストレージ容量",
+  "admin-bulk": "曲をまとめて追加",
+  "admin-packs": "ZIPパックを追加",
+  "admin-tracks": "登録済みの曲",
+  "admin-tags": "タグ管理",
+};
+
+function AdminSection({ id, children }: { id: keyof typeof adminSectionTitles; children: ReactNode }) {
+  return (
+    <details className="adminPanel wide adminCollapsiblePanel" id={id}>
+      <summary className="adminSectionSummary">
+        <span className="adminSectionTitle">{adminSectionTitles[id]}</span>
+        <span className="adminSectionChevron" aria-hidden="true" />
+      </summary>
+      <div className="adminSectionBody">{children}</div>
+    </details>
+  );
+}
+
 export default function AdminPage() {
   const router = useRouter();
 
@@ -704,8 +715,6 @@ export default function AdminPage() {
   const [bulkTagApplying, setBulkTagApplying] = useState(false);
   const [pendingUploadGroupKeys, setPendingUploadGroupKeys] = useState<string[]>([]);
   const [hideCompletedBulkGroups, setHideCompletedBulkGroups] = useState(true);
-  const [missingPreviewQuery, setMissingPreviewQuery] = useState("");
-  const [missingPreviewLimit, setMissingPreviewLimit] = useState(50);
 
   const tagSuggestions = useMemo(() => {
     const allTags = [
@@ -878,22 +887,6 @@ export default function AdminPage() {
       );
   }, [tracks, adminTrackQuery, adminTrackTagQuery, adminTrackTagMode, tagAliasMap]);
 
-  const missingPreviewTracks = useMemo(
-    () => tracks.filter((track) => getMissingTrackPreviews(track).length > 0),
-    [tracks]
-  );
-
-  const matchingMissingPreviews = useMemo(() => {
-    const query = missingPreviewQuery.trim().toLocaleLowerCase();
-    if (!query) return missingPreviewTracks;
-    return missingPreviewTracks.filter((track) =>
-      [track.title, track.title_en, track.category, track.tags]
-        .join(" ")
-        .toLocaleLowerCase()
-        .includes(query)
-    );
-  }, [missingPreviewTracks, missingPreviewQuery]);
-
   const hasAdminTrackFilter =
     Boolean(adminTrackQuery.trim()) || Boolean(adminTrackTagQuery.trim());
 
@@ -1054,16 +1047,6 @@ export default function AdminPage() {
       stopAdminAudio();
       setMessage("プレビューを再生できませんでした。");
     }
-  }
-
-  function handleAdminPreview(track: Track, previewUrl: string, variant: "normal" | "lap3") {
-    if (!previewUrl) {
-      setMessage(variant === "normal"
-        ? "通常プレビュー音源が登録されていません。"
-        : "Lap 3プレビュー音源が登録されていません。");
-      return;
-    }
-    void playAdminAudio(`${track.id}-${variant}`, previewUrl);
   }
 
   function handleQueuedPreview(file: BulkGroupFile) {
@@ -2313,20 +2296,6 @@ export default function AdminPage() {
     });
   }
 
-  function editMissingPreview(track: Track) {
-    startEdit(track);
-    setAdminTrackQuery(track.title);
-    setAdminTrackTagQuery("");
-    const section = document.getElementById("admin-tracks");
-    if (section instanceof HTMLDetailsElement) section.open = true;
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        (document.getElementById(`admin-track-${track.id}`) || section)
-          ?.scrollIntoView({ behavior: "smooth", block: "center" });
-      });
-    });
-  }
-
   function startEdit(track: Track) {
     setMessage("");
     setEditingTrackId(track.id);
@@ -2515,35 +2484,23 @@ export default function AdminPage() {
       </header>
 
       <main className="main">
-        <AdminStorageUsage />
         <nav className="adminSectionNav" aria-label="管理画面の項目">
-          {[
-            { id: "admin-bulk", label: "曲を一括追加" },
-            { id: "admin-packs", label: "ZIPパック追加" },
-            { id: "admin-missing-previews", label: `⚠️ プレビュー未登録 (${missingPreviewTracks.length})` },
-            { id: "admin-tracks", label: "登録済みの曲" },
-            { id: "admin-tags", label: "タグ管理" },
-          ].map((item) => (
+          {Object.entries(adminSectionTitles).map(([id, label]) => (
             <a
-              href={`#${item.id}`}
-              key={item.id}
-              onClick={() => navigateToAdminSection(item.id)}
+              href={`#${id}`}
+              key={id}
+              onClick={() => navigateToAdminSection(id)}
             >
-              {item.label}
+              {label}
             </a>
           ))}
         </nav>
 
-        <details className="adminPanel wide adminCollapsiblePanel" id="admin-bulk" open>
-          <summary className="adminSectionSummary">
-            <span className="adminSectionSummaryTitle">
-              <span className="label">BULK UPLOAD</span>
-              <span className="adminSubTitle">曲をまとめて追加</span>
-            </span>
-            <span className="adminSectionChevron" aria-hidden="true" />
-          </summary>
-          <div className="adminSectionBody">
+        <AdminSection id="admin-storage">
+          <AdminStorageUsage />
+        </AdminSection>
 
+        <AdminSection id="admin-bulk">
           <div className="formLabel">
             <div className="helpTitle">
               <label htmlFor="bulk-audio-files">BRSTM / OGG＋JSON / プレビュー音源</label>
@@ -3031,19 +2988,9 @@ export default function AdminPage() {
             </>
           )}
 
-          </div>
-        </details>
+        </AdminSection>
 
-        <details className="adminPanel wide adminCollapsiblePanel" id="admin-packs" open>
-          <summary className="adminSectionSummary">
-            <span className="adminSectionSummaryTitle">
-              <span className="label">ZIP MUSIC PACK</span>
-              <span className="adminTitle">ZIPパックを追加</span>
-            </span>
-            <span className="adminSectionChevron" aria-hidden="true" />
-          </summary>
-          <div className="adminSectionBody">
-
+        <AdminSection id="admin-packs">
           <form className="adminForm" onSubmit={handlePackSubmit}>
             <div className="formGrid">
               <label className="formLabel">
@@ -3138,89 +3085,9 @@ export default function AdminPage() {
               ))}
             </div>
           )}
-          </div>
-        </details>
+        </AdminSection>
 
-        <details className="adminPanel wide adminCollapsiblePanel" id="admin-missing-previews" open>
-          <summary className="adminSectionSummary">
-            <span className="adminSectionSummaryTitle">
-              <span className="label">MISSING PREVIEWS</span>
-              <span className="adminSubTitle">
-                プレビュー未登録の曲
-                <span className="adminSectionCount">{missingPreviewTracks.length}</span>
-              </span>
-            </span>
-            <span className="adminSectionChevron" aria-hidden="true" />
-          </summary>
-          <div className="adminSectionBody">
-            <input
-              className="formInput adminMissingPreviewSearch"
-              type="search"
-              value={missingPreviewQuery}
-              onChange={(event) => {
-                setMissingPreviewQuery(event.target.value);
-                setMissingPreviewLimit(50);
-              }}
-              placeholder="曲名・英語名・タグで検索"
-              aria-label="プレビュー未登録の曲を検索"
-            />
-
-            {matchingMissingPreviews.length === 0 ? (
-              <div className="empty">
-                {missingPreviewQuery.trim()
-                  ? "検索に一致する曲はありません。"
-                  : "プレビュー未登録の曲はありません。"}
-              </div>
-            ) : (
-              <>
-                <div className="adminMissingPreviewList">
-                  {matchingMissingPreviews.slice(0, missingPreviewLimit).map((track) => (
-                    <div key={track.id} className="adminMissingPreviewRow">
-                      <div className="adminMissingPreviewInfo">
-                        <strong>{track.title}</strong>
-                        {track.title_en && track.title_en !== track.title && (
-                          <small>{track.title_en}</small>
-                        )}
-                        <div className="adminMissingPreviewStatus">
-                          {getMissingTrackPreviews(track).map((item) => (
-                            <span key={item} className="adminMissingPreviewTag">⚠️ {item}</span>
-                          ))}
-                        </div>
-                      </div>
-                      <button
-                        className="secondaryButton"
-                        type="button"
-                        onClick={() => editMissingPreview(track)}
-                      >
-                        プレビューを登録
-                      </button>
-                    </div>
-                  ))}
-                </div>
-                {matchingMissingPreviews.length > missingPreviewLimit && (
-                  <button
-                    className="secondaryButton adminMissingPreviewMore"
-                    type="button"
-                    onClick={() => setMissingPreviewLimit((count) => count + 50)}
-                  >
-                    さらに表示（{Math.min(missingPreviewLimit, matchingMissingPreviews.length)} / {matchingMissingPreviews.length}曲）
-                  </button>
-                )}
-              </>
-            )}
-          </div>
-        </details>
-
-        <details className="adminPanel wide adminCollapsiblePanel" id="admin-tracks" open>
-          <summary className="adminSectionSummary">
-            <span className="adminSectionSummaryTitle">
-              <span className="label">TRACK LIBRARY</span>
-              <span className="adminSubTitle">登録済みの曲</span>
-            </span>
-            <span className="adminSectionChevron" aria-hidden="true" />
-          </summary>
-          <div className="adminSectionBody">
-
+        <AdminSection id="admin-tracks">
           <div
             style={{
               display: "grid",
@@ -3303,8 +3170,10 @@ export default function AdminPage() {
 
           <div className="adminTrackList">
             <AdminBulkDelete tracks={tracks} matches={adminTrackMatches} visibleIds={visibleAdminTracks.map(track=>track.id)} selectedIds={selectedDeleteIds} onSelection={setSelectedDeleteIds} onDeleted={loadTracks} onBusyChange={setBulkDeleteBusy}/>
-            {visibleAdminTracks.map((track) => (
-              <article className="adminTrackCard" key={track.id} id={`admin-track-${track.id}`}>
+            {visibleAdminTracks.map((track) => {
+              const normalPreview = getHubOggSource(oggCatalog, track.brstm_url)?.url || track.preview_url;
+              const lap3Preview = getHubOggSource(oggCatalog, track.brstm_lap3_url)?.url || track.preview_lap3_url;
+              return <article className="adminTrackCard" key={track.id} id={`admin-track-${track.id}`}>
                 <label className="checkboxLabel bulkTrackCheck"><input type="checkbox" aria-label={`${track.title}を一括削除対象に選択`} disabled={bulkDeleteBusy} checked={selectedDeleteIds.includes(track.id)} onChange={event=>setSelectedDeleteIds(current=>event.target.checked?[...new Set([...current,track.id])]:current.filter(id=>id!==track.id))}/>選択</label>
                 {editingTrackId === track.id ? (
                   <form className="adminForm" onSubmit={handleEditSubmit}>
@@ -3408,19 +3277,7 @@ export default function AdminPage() {
                 ) : (
                   <>
                     <div>
-                      <h3>
-                        {track.title}
-                        {getMissingTrackPreviews(track).length > 0 && (
-                          <span
-                            className="previewMissingInline"
-                            role="img"
-                            aria-label={getMissingTrackPreviews(track).join("・") + "が未登録"}
-                            title={getMissingTrackPreviews(track).join("・") + "が未登録"}
-                          >
-                            ⚠️
-                          </span>
-                        )}
-                      </h3>
+                      <h3>{track.title}</h3>
                       <p>英語名: {track.title_en || track.title}</p>
                       <p>
                         {track.category} / {getLoopValue(track.loop_type)}
@@ -3428,11 +3285,11 @@ export default function AdminPage() {
                       {track.tags && renderTags(track.tags)}
                       <p>
                         通常: {storedAudioLabel(track.brstm_url)} / 通常プレビュー:{" "}
-                        {track.preview_url ? "音源あり" : track.brstm_url ? "⚠️ 音源なし" : "音源なし"}
+                        {normalPreview ? "音源あり" : "音源なし"}
                       </p>
                       <p>
                         Lap 3: {storedAudioLabel(track.brstm_lap3_url)} / Lap 3プレビュー:{" "}
-                        {track.preview_lap3_url ? "音源あり" : track.brstm_lap3_url ? "⚠️ 音源なし" : "音源なし"}
+                        {lap3Preview ? "音源あり" : "音源なし"}
                       </p>
                       <p>{track.is_published ? "公開中" : "非公開"}</p>
 
@@ -3443,14 +3300,8 @@ export default function AdminPage() {
                         <button
                           className="secondaryButton"
                           type="button"
-                          disabled={!track.preview_url}
-                          onClick={() =>
-                            handleAdminPreview(
-                              track,
-                              track.preview_url,
-                              "normal"
-                            )
-                          }
+                          disabled={!normalPreview}
+                          onClick={() => void playAdminAudio(`${track.id}-normal`, normalPreview)}
                         >
                           {adminPlayingKey === `${track.id}-normal`
                             ? "■ 通常を停止"
@@ -3460,14 +3311,8 @@ export default function AdminPage() {
                         <button
                           className="secondaryButton"
                           type="button"
-                          disabled={!track.preview_lap3_url}
-                          onClick={() =>
-                            handleAdminPreview(
-                              track,
-                              track.preview_lap3_url,
-                              "lap3"
-                            )
-                          }
+                          disabled={!lap3Preview}
+                          onClick={() => void playAdminAudio(`${track.id}-lap3`, lap3Preview)}
                         >
                           {adminPlayingKey === `${track.id}-lap3`
                             ? "■ Lap 3を停止"
@@ -3503,8 +3348,8 @@ export default function AdminPage() {
                     </div>
                   </>
                 )}
-              </article>
-            ))}
+              </article>;
+            })}
 
             {visibleAdminTracks.length === 0 && (
               <div className="empty">
@@ -3514,18 +3359,9 @@ export default function AdminPage() {
               </div>
             )}
           </div>
-          </div>
-        </details>
+        </AdminSection>
 
-        <details className="adminPanel wide adminCollapsiblePanel" id="admin-tags" open>
-          <summary className="adminSectionSummary">
-            <span className="adminSectionSummaryTitle">
-              <span className="adminSubTitle">タグ管理</span>
-            </span>
-            <span className="adminSectionChevron" aria-hidden="true" />
-          </summary>
-          <div className="adminSectionBody">
-
+        <AdminSection id="admin-tags">
           <p className="formMessage">タグの変更・削除は、すべての曲とPackに反映されます。</p>
 
           <div
@@ -3804,8 +3640,7 @@ export default function AdminPage() {
                 </div>
               ))}
           </div>
-          </div>
-        </details>
+        </AdminSection>
       </main>
 
       {showDuplicateReview && (

@@ -57,10 +57,10 @@ export default function AdminStorageUsage() {
   }
 
   return (
-    <section className={styles.panel} aria-label="ストレージ容量" aria-busy={loading}>
+    <section aria-label="ストレージ容量の内訳" aria-busy={loading}>
       <div className={styles.heading}>
         <div className="helpTitle">
-          <h2>ストレージ容量 <span>Cloudflare R2</span></h2>
+          <span className={styles.source}>Cloudflare R2</span>
           <HelpTip label="ストレージ無料枠について">
             無料枠の目安は10 GBです。実際の利用量はアカウント全体の月平均で計算されます。
           </HelpTip>
