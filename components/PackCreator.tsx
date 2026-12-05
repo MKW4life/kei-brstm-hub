@@ -268,7 +268,7 @@ export default function PackCreator({
       aria-pressed={hideUsedTracks}
       onClick={() => setHideUsedTracks((current) => !current)}
     >
-      {language === "ja" ? "使用済みの曲を隠す" : "Hide used tracks"}
+      {language === "ja" ? "未使用のみ" : "Unused only"}
     </button>
   );
 
@@ -744,7 +744,7 @@ export default function PackCreator({
               aria-pressed={loopOnly}
               onClick={() => setLoopOnly((current) => !current)}
             >
-              ↻ {language === "ja" ? "Loopのみ表示" : "Loop only"}
+              {language === "ja" ? "Loopのみ" : "Loop only"}
             </button>
             <button
               type="button"

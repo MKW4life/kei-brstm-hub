@@ -68,22 +68,25 @@
 }
 
 .trackFilters {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   flex: none;
-  gap: 8px;
+  gap: 6px;
   margin-top: 8px;
 }
 
 .trackFilters button {
-  flex: 1 1 auto;
+  min-width: 0;
   min-height: 36px;
-  padding: 4px 8px;
+  padding: 4px 3px;
   border: 1px solid rgba(255, 255, 255, 0.10);
   border-radius: 9px;
   background: rgba(255, 255, 255, 0.025);
   color: inherit;
+  font-size: 0.75rem;
   font-weight: 750;
+  white-space: nowrap;
   cursor: pointer;
 }
 
