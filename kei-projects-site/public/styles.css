@@ -23,7 +23,9 @@ h1 { margin: 0; font-size: clamp(32px, 5vw, 48px); letter-spacing: -.035em; }
 .profile-card h2 { margin-top: 0; }
 .profile-links { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; list-style: none; margin: 0; padding: 0; }
 .profile-contact { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 42px; padding: 11px 13px; border: 1px solid #35353b; border-radius: 9px; font-size: 13px; font-weight: 700; }
-.profile-contact span { color: #b1b1b9; }
+.profile-label { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.profile-label img { display: block; flex: none; }
+.profile-handle { color: #b1b1b9; }
 .project-icon { display: grid; place-items: center; width: 44px; height: 44px; padding: 10px; background: #18181b; border: 1px solid #34343a; border-radius: 12px; }
 .project-icon svg { width: 24px; height: 24px; }
 h2 { font-size: 18px; letter-spacing: -.015em; margin: 19px 0 16px; }
