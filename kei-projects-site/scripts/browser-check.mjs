@@ -179,6 +179,7 @@ try {
     await viewer.getByText("何度でも見たい").waitFor();
     await viewer.locator('[data-anime-tier="4"]').getByRole("button", { name: "ワールドトリガー", exact: true }).click();
     assert.equal(await viewer.getByRole("button", { name: "保存", exact: true }).isVisible(), false);
+    assert.equal(await viewer.locator("#anime-edit").isVisible(), false);
     assert.ok(await viewer.getByRole("group", { name: "キャラクターの好み", exact: true }).getByRole("radio", { name: "星5" }).isChecked());
     assert.equal(await viewer.evaluate(() => localStorage.getItem("kei-projects-anime-v1")), null);
     await viewer.close();
