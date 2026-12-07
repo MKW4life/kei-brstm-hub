@@ -26,6 +26,8 @@ jobs:
         run: node kei-projects-site/scripts/check.mjs
       - name: Test unified project routing
         run: node --test kei-projects-site/unified/router.test.mjs
+      - name: Test anime ratings and watch schedule
+        run: node --test kei-projects-site/scripts/anime.test.mjs
 
   browser-validation:
     if: github.event_name == 'pull_request'

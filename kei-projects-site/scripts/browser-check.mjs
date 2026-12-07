@@ -7,11 +7,13 @@ import { chromium } from "playwright";
 
 const projectDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const publicDir = join(projectDir, "public");
-const screenshotsDir = join(projectDir, "artifacts");
+const screenshotsDir = process.env.KEI_TEST_SCREENSHOTS_DIRECTORY || join(projectDir, "artifacts");
 const types = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
   ".svg": "image/svg+xml",
 };
 
@@ -46,7 +48,7 @@ const port = server.address().port;
 let browser;
 try {
   await mkdir(screenshotsDir, { recursive: true });
-  browser = await chromium.launch({ headless: true });
+  browser = await chromium.launch({ headless: true, executablePath: process.env.KEI_TEST_CHROME });
 
   for (const [device, width, height] of [
     ["desktop", 1440, 900],
@@ -64,6 +66,32 @@ try {
     assert.equal(await social.isVisible(), true);
     assert.equal(await social.getByRole("heading").count(), 0);
     assert.equal(await social.getByRole("link").count(), 5);
+    const anime = page.getByRole("region", { name: "アニメ評価" });
+    await anime.getByRole("button", { name: "Tier表" }).waitFor();
+    const posterSizes = await anime.locator('.anime-card .anime-poster').evaluateAll(posters =>
+      posters.map(poster => [poster.clientWidth, poster.clientHeight])
+    );
+    assert.ok(posterSizes.length >= 43, "MyList works are visible");
+    assert.ok(posterSizes.every(([w, h]) =>
+      Math.abs(w - posterSizes[0][0]) <= 1 && Math.abs(h - posterSizes[0][1]) <= 1
+    ));
+    const title = anime.getByRole("button", { name: "ワールドトリガー", exact: true });
+    await title.click();
+    const details = anime.getByRole("dialog", { name: "ワールドトリガー" });
+    await details.getByText("シーズン・関連作の評価").waitFor();
+    const season = details.getByRole("group", { name: /2ndシーズン/ });
+    await season.locator('label:has(input[value="5"])').click();
+    await details.locator('label:has(input[name="score"][value="4"])').click();
+    await details.getByLabel("視聴状況").selectOption("planned");
+    await details.getByLabel("視聴予定日").fill("2027-01-03");
+    await details.getByRole("button", { name: "保存", exact: true }).click();
+    assert.equal(await anime.locator('[data-anime-tier="4"]').getByRole("button", { name: "ワールドトリガー" }).count(), 1);
+    await anime.getByRole("button", { name: "視聴予定" }).click();
+    assert.equal(await anime.locator('time[datetime="2027-01-03"]').count(), 1);
+    await page.reload({ waitUntil: "load" });
+    await anime.locator('[data-anime-tier="4"]').getByRole("button", { name: "ワールドトリガー" }).click();
+    assert.ok(await season.getByRole("radio", { name: "星5" }).isChecked());
+    await page.keyboard.press("Escape");
     assert.doesNotMatch(await page.locator("main").innerText(), /↗/);
     assert.equal(await page.getByRole("link", { name: /Item Overlay|Track Stats/ }).count(), 0);
     for (const [text, href] of [

@@ -48,7 +48,7 @@ check("Kei's profile replaces the retired links and is visible without JavaScrip
   assert.match(html, /<section class="profile-card" id="kei" aria-label="KeiのSNS">/);
   assert.doesNotMatch(html, /↗/);
   assert.doesNotMatch(html, /Track Stats|Item Overlay|href="\/stats"|href="\/lounge\/item-counter"/);
-  assert.doesNotMatch(html, /<script\b/i);
+  assert.deepEqual(html.match(/<script\b[^>]*>/gi), ['<script type="module" src="./anime/app.mjs">']);
   assert.doesNotMatch(html, /hasumimihate\.chatgpt\.site/);
 });
 

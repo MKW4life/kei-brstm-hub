@@ -7,6 +7,8 @@
   <meta name="description" content="Kei Projects">
   <title>Kei Projects</title>
   <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./anime/styles.css">
+  <script type="module" src="./anime/app.mjs"></script>
 </head>
 <body>
   <div class="shell">
@@ -76,6 +78,52 @@
             <span class="profile-handle">Kei_ggs</span>
           </li>
         </ul>
+      </section>
+      <section class="profile-card anime-board" id="anime" aria-labelledby="anime-title">
+        <header class="anime-heading">
+          <h2 id="anime-title">アニメ評価</h2>
+          <span id="anime-count"></span>
+        </header>
+        <div class="anime-toolbar" id="anime-toolbar" hidden>
+          <div class="anime-views" role="group" aria-label="表示を切り替え">
+            <button type="button" data-anime-view="tier" aria-pressed="true">Tier表</button>
+            <button type="button" data-anime-view="schedule" aria-pressed="false">視聴予定</button>
+          </div>
+          <input id="anime-search" type="search" placeholder="作品名で検索" aria-label="アニメ作品名で検索">
+          <select id="anime-collection" aria-label="リストで絞り込み">
+            <option value="">すべての作品</option>
+            <option value="mylist">マイリスト</option>
+            <option value="memo">メモ候補</option>
+          </select>
+        </div>
+        <div id="anime-content"><p role="status">作品を読み込み中…</p></div>
+        <footer class="anime-footer" id="anime-footer" hidden>
+          <span>評価・予定はこのブラウザーに保存</span>
+          <a href="https://www.tvmaze.com/">一部の画像提供  TVmaze</a>
+        </footer>
+        <dialog class="anime-dialog" id="anime-details" aria-labelledby="anime-detail-title">
+          <form id="anime-form">
+            <div class="anime-dialog-heading">
+              <div id="anime-detail-poster"></div>
+              <div>
+                <h3 id="anime-detail-title"></h3>
+                <a id="anime-image-source" hidden>画像の出典</a>
+              </div>
+              <button type="button" class="anime-close" id="anime-close" aria-label="閉じる">×</button>
+            </div>
+            <div id="anime-overall"></div>
+            <div class="anime-plan-fields">
+              <label>視聴状況<select id="anime-state" name="status"></select></label>
+              <label>視聴予定日<input type="date" id="anime-date" name="date"></label>
+            </div>
+            <div class="anime-seasons" id="anime-seasons"></div>
+            <div class="anime-dialog-actions">
+              <p id="anime-save-message" role="status"></p>
+              <button type="submit">保存</button>
+            </div>
+          </form>
+        </dialog>
+        <noscript>評価と視聴予定の操作にはJavaScriptが必要です。</noscript>
       </section>
     </main>
   </div>
