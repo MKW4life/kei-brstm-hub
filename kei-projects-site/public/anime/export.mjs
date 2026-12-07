@@ -166,7 +166,7 @@ export async function renderTierPng(shows, entries, comments = {}) {
 
   setFont(ctx, 400, 11);
   ctx.fillStyle = "#a1a1aa";
-  ctx.fillText("Kei Projects · 画像提供 TVmaze・AniList・TheTVDB", margin, y + 13);
+  ctx.fillText("Kei Projects · 画像提供 TVmaze・TheTVDB", margin, y + 13);
   return new Promise((resolve, reject) => {
     canvas.toBlob(blob => blob ? resolve({ blob, missingCovers }) : reject(new Error("PNGを作成できませんでした。")), "image/png");
   });

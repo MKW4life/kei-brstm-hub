@@ -133,6 +133,7 @@ function poster(show, detail = false, src = coverUrl(show.poster?.url)) {
     img.loading = detail ? "eager" : "lazy";
     img.decoding = "async";
     img.referrerPolicy = "no-referrer";
+    if (show.poster?.source && src === show.poster.url) img.crossOrigin = "anonymous";
     img.addEventListener("error", () => img.remove(), { once: true });
     img.src = src;
     cover.append(img);
