@@ -52,7 +52,7 @@
     {"id":"kaguya-sama-step-to-adulthood","title":"大人への階段"},
     {"id":"kaguya-sama-related-1","title":"かぐや様は告らせたい-ファーストキッスは終わらない-"}
   ]},
-  {"id":"takagi-san","title":"からかい上手の高木さん","collection":"mylist","poster":{"url":"https://takagi3.me/2nd/images/mv5.jpg","source":"https://takagi3.me/2nd/"},"installments":[
+  {"id":"takagi-san","title":"からかい上手の高木さん","collection":"mylist","poster":{"url":"https://static.tvmaze.com/uploads/images/medium_portrait/137/344845.jpg","source":"https://www.tvmaze.com/shows/33810/teasing-master-takagi-san"},"installments":[
     {"id":"takagi-san-related-1","title":"からかい上手の高木さん（第1期）"},
     {"id":"takagi-san-s2","title":"からかい上手の高木さん2"},
     {"id":"takagi-san-related-2","title":"からかい上手の高木さん3"},
@@ -171,7 +171,7 @@
     {"id":"konosuba-related-3","title":"この素晴らしい世界に祝福を！3 ―BONUS STAGE―"},
     {"id":"konosuba-related-4","title":"この素晴らしい世界に祝福を！4（2027年放送予定）"}
   ]},
-  {"id":"dragon-maid","title":"小林さんちのメイドラゴン","collection":"mylist","poster":{"url":"https://maidragon.jp/news/wordpress/wp-content/uploads/2021/01/maidragonS_KV1web-355x500.jpg","source":"https://maidragon.jp/news/archives/743"},"installments":[
+  {"id":"dragon-maid","title":"小林さんちのメイドラゴン","collection":"mylist","poster":{"url":"https://static.tvmaze.com/uploads/images/medium_portrait/88/220864.jpg","source":"https://www.tvmaze.com/shows/23554/miss-kobayashis-dragon-maid"},"installments":[
     {"id":"dragon-maid-related-1","title":"小林さんちのメイドラゴン（第1期）"},
     {"id":"dragon-maid-s2","title":"小林さんちのメイドラゴンS"},
     {"id":"dragon-maid-related-2","title":"バレンタイン、そして温泉！（あまり期待しないでください）"},
@@ -206,7 +206,7 @@
     {"id":"sakamoto-s1","title":"坂本ですが？（TVシリーズ）"},
     {"id":"sakamoto-related-1","title":"第13話（TV未放送エピソード）"}
   ]},
-  {"id":"eagle-talon","title":"秘密結社 鷹の爪","collection":"mylist","poster":{"url":"https://www.dle.jp/jp/property/assets_c/2017/09/aa29c02097adc387274612cd3be91c563b4b0f29-thumb-760x300-1483.png","source":"https://dle.jp/jp/property/takanotsume.html"},"installments":[
+  {"id":"eagle-talon","title":"秘密結社 鷹の爪","collection":"mylist","poster":{"url":"https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/b4737-Kb26G8VE1xxC.png","source":"https://anilist.co/anime/4737/"},"installments":[
     {"id":"eagle-talon-s1","title":"無印"},
     {"id":"eagle-talon-related-1","title":"カウントダウン"},
     {"id":"eagle-talon-related-2","title":"外伝 むかしの吉田くん"},
@@ -316,7 +316,7 @@
     {"id":"high-school-dxd-related-7","title":"BorN 蘇らない不死鳥"},
     {"id":"high-school-dxd-related-8","title":"BorN 妄想爆揺解除オリジナルビデオ"}
   ]},
-  {"id":"nyaruko","title":"這いよれ！ニャル子さん","collection":"mylist","poster":{"url":"https://www.nyaruko.com/assets/img/top/series_btn_w_sp.jpg","source":"https://www.nyaruko.com/"},"installments":[
+  {"id":"nyaruko","title":"這いよれ！ニャル子さん","collection":"mylist","poster":{"url":"https://static.tvmaze.com/uploads/images/medium_portrait/647/1617613.jpg","source":"https://www.tvmaze.com/shows/12581/haiyore-nyaruko-san"},"installments":[
     {"id":"nyaruko-related-1","title":"這いよる！ニャルアニ（2009年OVA）"},
     {"id":"nyaruko-related-2","title":"這いよる！ニャルアニ リメンバー・マイ・ラブ（クラフト先生）"},
     {"id":"nyaruko-related-3","title":"這いよれ！ニャル子さん（第1期）"},
@@ -378,7 +378,7 @@
     {"id":"major-related-8","title":"メジャーセカンド 第1シリーズ"},
     {"id":"major-related-9","title":"メジャーセカンド 第2シリーズ"}
   ]},
-  {"id":"yokai-watch-2019","title":"妖怪ウォッチ","collection":"mylist","poster":{"url":"https://www.tv-tokyo.co.jp/anime/youkai-watch2019/images/sp/sp_logo.jpg","source":"https://www.tv-tokyo.co.jp/anime/youkai-watch2019/index.html"},"installments":[
+  {"id":"yokai-watch-2019","title":"妖怪ウォッチ","collection":"mylist","poster":{"url":"https://static.tvmaze.com/uploads/images/medium_portrait/66/166231.jpg","source":"https://www.tvmaze.com/shows/5568/yo-kai-watch"},"installments":[
     {"id":"yokai-watch-2019-related-1","title":"妖怪ウォッチ（2014年版）"},
     {"id":"yokai-watch-2019-s1","title":"妖怪ウォッチ！（2019年版）"},
     {"id":"yokai-watch-2019-related-2","title":"妖怪ウォッチ シャドウサイド"},
@@ -427,10 +427,10 @@
     {"id":"world-trigger-s3","title":"3rdシーズン"},
     {"id":"world-trigger-related-1","title":"ワールドトリガー REBOOT（制作中）"}
   ]},
-  {"id":"seitokai-nimo-ana","title":"生徒会にも穴はある！","collection":"mylist","aliases":["生穴る"],"poster":{"url":"https://nama-anaru.com/teaser_assets/img/main/main_kv_2.jpg","source":"https://nama-anaru.com/"},"installments":[
+  {"id":"seitokai-nimo-ana","title":"生徒会にも穴はある！","collection":"mylist","aliases":["生穴る"],"poster":{"url":"https://artworks.thetvdb.com/banners/v4/series/463051/posters/6aa6560e021b7.jpg","source":"https://www.thetvdb.com/series/seitokai-ni-mo-ana-wa-aru"},"installments":[
     {"id":"seitokai-nimo-ana-tv","title":"生徒会にも穴はある！（2026年 TVシリーズ）"}
   ]},
-  {"id":"little-charo","title":"リトル・チャロ","collection":"mylist","aliases":["リトルチャロ","Little Charo"],"poster":{"url":"https://www.nhk-ep.com/simages/autoresize/large/product_image/12361A1.jpg","source":"https://www.nhk-ep.com/products/detail/h12361A1/"},"installments":[
+  {"id":"little-charo","title":"リトル・チャロ","collection":"mylist","aliases":["リトルチャロ","Little Charo"],"poster":{"url":"https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/13177.jpg","source":"https://anilist.co/anime/13177/"},"installments":[
     {"id":"little-charo-ny","title":"リトル・チャロ ～NY編～"},
     {"id":"little-charo-middle-world","title":"リトル・チャロ2 Adventure in the Middle World"},
     {"id":"little-charo-tohoku","title":"リトル・チャロ ～東北編～ Magical Journey"},
@@ -747,7 +747,7 @@
     {"id":"marie-gali-tv-2","title":"マリー＆ガリー ver.2.0"},
     {"id":"marie-gali-special-1","title":"第0話 マリー＆ガリー"}
   ]},
-  {"id":"hanakappa","title":"はなかっぱ","collection":"mylist","aliases":["花かっぱ","ハナカッパ"],"poster":{"url":"https://www.hanakappa.jp/_img/ogimg.jpg","source":"https://www.hanakappa.jp/"},"installments":[
+  {"id":"hanakappa","title":"はなかっぱ","collection":"mylist","aliases":["花かっぱ","ハナカッパ"],"poster":{"url":"https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/b8336-BJzIHFC49RWb.jpg","source":"https://anilist.co/anime/8336/"},"installments":[
     {"id":"hanakappa-tv-1","title":"はなかっぱ（TVシリーズ）"},
     {"id":"hanakappa-film-1","title":"劇場版 はなかっぱ 花さけ！パッカ～ん♪ 蝶の国の大冒険"},
     {"id":"hanakappa-short-1","title":"ザッツ はなかっぱミュージカル パンとごはん、どっちなの!?"}

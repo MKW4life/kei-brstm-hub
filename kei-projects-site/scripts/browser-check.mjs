@@ -269,6 +269,21 @@ try {
       assert.equal(sharedEdit.posterUrl, "https://example.com/anime-cover.png");
       assert.equal(sharedEdit.localCover, undefined);
       assert.equal(sharedEdit.description, undefined);
+      const coverViewer = await browser.newPage({ viewport: { width, height } });
+      let canLoadCover = true;
+      await coverViewer.route("https://example.com/anime-cover.png", route => canLoadCover
+        ? route.fulfill({ contentType: "image/png", body: Buffer.from(file, "base64") })
+        : route.abort());
+      await coverViewer.goto(editedShare.href);
+      await coverViewer.locator('[data-anime-id="world-trigger"] img').evaluate(image => image.decode());
+      canLoadCover = false;
+      const [coverDownload] = await Promise.all([
+        coverViewer.waitForEvent("download"),
+        coverViewer.getByRole("button", { name: "PNGを保存", exact: true }).click(),
+      ]);
+      assert.ok(await coverDownload.path());
+      await coverViewer.getByText("1件のカバー画像は作品名で表示しました。", { exact: false }).waitFor();
+      await coverViewer.close();
     }
     assert.equal(await page.evaluate(
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,

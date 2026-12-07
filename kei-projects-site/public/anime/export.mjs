@@ -134,8 +134,9 @@ export async function renderTierPng(shows, entries, comments = {}) {
 
   const covers = new Map(await Promise.all(ratedShows.map(async show => [
     show.id,
-    await loadCover(show.poster?.exportUrl || show.poster?.url),
+    await loadCover(show.poster?.url),
   ])));
+  const missingCovers = ratedShows.filter(show => show.poster?.url && !covers.get(show.id)).length;
 
   let y = firstRow;
   for (const { score, members, notes, height: rowHeight } of rows) {
@@ -165,8 +166,8 @@ export async function renderTierPng(shows, entries, comments = {}) {
 
   setFont(ctx, 400, 11);
   ctx.fillStyle = "#a1a1aa";
-  ctx.fillText("Kei Projects · 画像提供 TVmaze・各作品公式サイト", margin, y + 13);
+  ctx.fillText("Kei Projects · 画像提供 TVmaze・AniList・TheTVDB", margin, y + 13);
   return new Promise((resolve, reject) => {
-    canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("PNGを作成できませんでした。")), "image/png");
+    canvas.toBlob(blob => blob ? resolve({ blob, missingCovers }) : reject(new Error("PNGを作成できませんでした。")), "image/png");
   });
 }

@@ -521,19 +521,24 @@ async function exportImage(copy) {
   const shows = catalog;
   const ratings = entries;
   const comments = { ...defaultComments, ...preferences.comments };
-  const png = import("./export.mjs").then(({ renderTierPng }) => renderTierPng(shows, ratings, comments));
+  const output = import("./export.mjs").then(({ renderTierPng }) => renderTierPng(shows, ratings, comments));
+  const png = output.then(({ blob }) => blob);
+  const displayResult = async message => {
+    const { missingCovers } = await output;
+    feedback.textContent = missingCovers ? `${message}${missingCovers}件のカバー画像は作品名で表示しました。` : message;
+  };
   try {
     if (copy && navigator.clipboard?.write && typeof ClipboardItem === "function") {
       try {
         await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
-        feedback.textContent = "Tier表の画像をコピーしました。";
+        await displayResult("Tier表の画像をコピーしました。");
         return;
       } catch {
         // A browser that blocks image copying can still download the same PNG.
       }
     }
     downloadImage(await png);
-    feedback.textContent = copy ? "画像をコピーできなかったため、PNGを保存しました。" : "Tier表のPNGを保存しました。";
+    await displayResult(copy ? "画像をコピーできなかったため、PNGを保存しました。" : "Tier表のPNGを保存しました。");
   } catch {
     feedback.textContent = "Tier表の画像を作成できませんでした。";
   } finally {
