@@ -5,15 +5,15 @@
 .anime-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 16px; }
 .anime-board [hidden] { display: none; }
 .anime-views { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
-.anime-board :is(button, input, select) { font: inherit; }
-.anime-board :is(button, input:not([type="radio"]), select) {
+.anime-board :is(button, input, select, textarea) { font: inherit; }
+.anime-board :is(button, input:not([type="radio"]), select, textarea) {
   border: 1px solid var(--anime-line);
   border-radius: 8px;
   color: #f4f4f5;
   background: #18181b;
 }
 .anime-board button { cursor: pointer; }
-.anime-board :is(button, input, select, summary):focus-visible {
+.anime-board :is(button, input, select, textarea, summary):focus-visible {
   outline: 2px solid #f4f4f5;
   outline-offset: 2px;
 }
@@ -22,7 +22,8 @@
   background: #27272a;
   box-shadow: 0 8px 24px rgb(25 211 255 / .14);
 }
-.anime-board .anime-share-button { margin-inline-start: auto; padding: 7px 10px; font-size: 13px; }
+.anime-heading-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-inline-start: auto; }
+.anime-heading-actions button { padding: 7px 10px; font-size: 13px; }
 .anime-board button:disabled { cursor: default; color: #a1a1aa; background: #18181b; box-shadow: none; }
 .anime-share-output { display: grid; gap: 4px; margin-bottom: 14px; color: #b8b8c0; font-size: 12px; }
 .anime-share-output input { min-width: 0; padding: 8px; }
@@ -71,38 +72,42 @@
   padding: 4px;
   text-align: left;
 }
-.anime-board .anime-card[draggable="true"] { cursor: grab; }
-.anime-board[data-anime-dragging] .anime-card, [data-anime-drop-score][data-anime-drop-active] { cursor: grabbing; }
+.anime-board [draggable="true"] { cursor: grab; }
+.anime-board[data-anime-dragging] [draggable="true"], [data-anime-drop-active] { cursor: grabbing; }
 .anime-drag-grip { display: none; }
 .anime-drag-tip, .anime-feedback { margin: -6px 0 12px; color: #b8b8c0; font-size: 12px; line-height: 1.5; }
 .anime-feedback:empty, .anime-drag-tip span + span { display: none; }
 .anime-tier[data-anime-drop-active] { background: #202025; box-shadow: inset 0 0 0 2px var(--tier-color); }
 .anime-drop-dock {
-  position: fixed;
+  position: sticky;
   z-index: 20;
-  bottom: max(12px, env(safe-area-inset-bottom));
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(448px, calc(100% - 24px));
-  padding: 10px;
-  border: 1px solid #52525b;
-  border-radius: 12px;
-  background: #18181bf5;
-  box-shadow: 0 8px 32px #0009;
+  top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-bottom: 10px;
+  padding: 7px;
+  border: 1px solid var(--anime-line);
+  border-radius: 8px;
+  background: #18181b;
 }
-.anime-drop-dock strong { display: block; padding: 1px 2px 8px; font-size: 13px; overflow-wrap: anywhere; }
-.anime-drop-options { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+.anime-board[data-anime-dragging] .anime-drop-dock { border-color: #71717a; box-shadow: 0 6px 20px #0008; }
+.anime-tiers + .anime-drop-dock { margin-top: 10px; }
+.anime-drop-dock strong { align-self: center; padding-inline: 3px; font-size: 11px; white-space: nowrap; }
+.anime-drop-options { display: flex; flex-wrap: wrap; gap: 4px; }
 .anime-drop-options span {
   display: grid;
   place-items: center;
-  min-height: 42px;
+  min-height: 32px;
+  padding-inline: 8px;
   border: 1px solid #52525b;
   border-radius: 6px;
   color: #f3ce87;
-  font-size: 12px;
+  font-size: 11px;
 }
-.anime-drop-options span:last-child { color: #d4d4d8; }
+.anime-drop-options :is([data-anime-drop-status], [data-anime-drop-score="0"]) { color: #d4d4d8; }
 .anime-drop-options span[data-anime-drop-active] { background: #f3ce87; color: #18181b; border-color: #f3ce87; }
+.anime-drop-states span[data-anime-drop-active] { background: #e4e4e7; border-color: #e4e4e7; }
 @media (any-pointer: coarse) {
   .anime-drag-grip {
     position: absolute;
@@ -125,6 +130,7 @@
   }
   .anime-drag-tip span:first-child { display: none; }
   .anime-drag-tip span + span { display: inline; }
+  .anime-schedule .anime-plan-item { padding-right: 48px; }
 }
 .anime-poster {
   position: relative;
@@ -209,6 +215,15 @@
 .anime-dialog-actions p { margin: 0; color: #f3ce87; font-size: 12px; }
 .anime-dialog-actions button { min-height: 38px; padding: 6px 18px; }
 .anime-dialog-actions button:hover { background: #f4f4f5; color: #18181b; }
+.anime-dialog-actions .anime-secondary { background: #27272a; color: #f4f4f5; border-color: #52525b; }
+.anime-editor-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; }
+.anime-editor-heading h2 { margin: 0; font-size: 19px; }
+.anime-editor-fields { display: grid; gap: 10px; margin-bottom: 8px; }
+.anime-editor-fields label { display: grid; gap: 4px; color: #e4e4e7; font-size: 13px; }
+.anime-editor-fields :is(input, textarea) { width: 100%; min-width: 0; padding: 8px; }
+.anime-editor-fields textarea { resize: vertical; }
+.anime-dialog-actions button:last-child { margin-inline-start: auto; }
+.anime-season-search { width: 100%; min-width: 0; margin-bottom: 8px; padding: 7px 9px; }
 
 @media (max-width: 1000px) {
   .anime-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
@@ -223,4 +238,6 @@
   .anime-board { padding: 13px; }
   .anime-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .anime-toolbar :is(input, select) { max-width: 100%; }
+  .anime-heading-actions { margin-inline-start: 0; flex-basis: 100%; }
+  .anime-drop-options span { padding-inline: 5px; }
 }

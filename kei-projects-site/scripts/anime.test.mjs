@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { decodeTier, encodeTier, getEntry, groupByTier, sortSchedule } from "../public/anime/model.mjs";
 
 const shows = [
@@ -41,6 +42,13 @@ test("saved ratings are bounded and season entries are specific to the series", 
   }), { score: 0, characterScore: 0, seasons: { s1: 4 }, status: "", date: "" });
 });
 
+test("an explicit watch status can change a rated series back to in progress", () => {
+  const entries = { a: { score: 4, characterScore: 3, seasons: { s1: 5 }, status: "watching", statusOverride: true } };
+  assert.deepEqual(sortSchedule(shows, entries, ["watching"]).map(show => show.id), ["a"]);
+  assert.deepEqual(getEntry(shows[0], entries), { ...entries.a, date: "" });
+  assert.equal(encodeTier(shows, entries), "a:43.s1:5");
+});
+
 test("the tier share link round-trips ratings without leaking dates or watch-list entries", () => {
   const entries = {
     a: { score: 3, characterScore: 5, seasons: { s1: 4 }, status: "watched", date: "2026-12-23" },
@@ -50,4 +58,16 @@ test("the tier share link round-trips ratings without leaking dates or watch-lis
   assert.equal(shared, "a:35.s1:4");
   assert.deepEqual(decodeTier(shows, shared), { a: { score: 3, characterScore: 5, seasons: { s1: 4 } } });
   assert.equal(decodeTier(shows, "a:67.fake:5,unknown:45"), null);
+});
+
+test("related works have independent rating IDs and old title IDs still load", () => {
+  const catalog = JSON.parse(readFileSync(new URL("../public/anime/catalog.json", import.meta.url), "utf8"));
+  const ids = catalog.flatMap(show => [show.id, ...show.installments.map(item => item.id)]);
+  assert.equal(new Set(ids).size, ids.length);
+  const kaito = catalog.find(show => show.id === "magic-kaito-1412");
+  assert.equal(kaito.title, "まじっく快斗");
+  assert.deepEqual(kaito.installments.map(item => item.title), ["まじっく快斗（2010〜2012年版）", "まじっく快斗1412"]);
+  assert.equal(decodeTier(catalog, "magic-kaito-1412:50.magic-kaito-1412-s1:4")[kaito.id].seasons["magic-kaito-1412-s1"], 4);
+  const shinchan = catalog.find(show => show.id === "crayon-shin-chan");
+  assert.equal(shinchan.installments.filter(item => /^(映画 |しん次元)/.test(item.title)).length, 34);
 });

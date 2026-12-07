@@ -14,7 +14,8 @@ export function getEntry(show, entries) {
   const saved = entries[show.id] ?? {};
   const score = validScore(saved.score);
   const fallback = show.collection === "memo" ? "candidate" : "";
-  const status = score ? "watched" : Object.hasOwn(watchStates, saved.status) ? saved.status : fallback;
+  const savedStatus = Object.hasOwn(watchStates, saved.status) ? saved.status : fallback;
+  const status = score && saved.statusOverride !== true ? "watched" : savedStatus;
   const date = typeof saved.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(saved.date) &&
     new Date(saved.date).toJSON()?.slice(0, 10) === saved.date ? saved.date : "";
   return {
@@ -25,6 +26,7 @@ export function getEntry(show, entries) {
       return score ? [[id, score]] : [];
     })),
     status,
+    ...(score && status !== "watched" ? { statusOverride: true } : {}),
     date: status === "watched" ? "" : date,
   };
 }

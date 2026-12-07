@@ -79,6 +79,8 @@ try {
       Math.abs(w - posterSizes[0][0]) <= 1 && Math.abs(h - posterSizes[0][1]) <= 1
     ));
     const title = anime.getByRole("button", { name: "ワールドトリガー", exact: true });
+    assert.equal(await anime.locator('#anime-drop-dock + .anime-tiers [data-anime-tier="0"]').count(), 1);
+    assert.equal(await anime.locator('.anime-tiers:has([data-anime-tier="5"]) + #anime-drop-dock').count(), 1);
     await title.click();
     const details = anime.getByRole("dialog", { name: "ワールドトリガー" });
     await details.getByText("シーズン・関連作の評価").waitFor();
@@ -99,7 +101,7 @@ try {
     await anime.getByRole("button", { name: "Tier表", exact: true }).click();
     await anime.getByRole("searchbox").fill("ワールドトリガー");
     const fourthTier = anime.locator('[data-anime-tier="4"]');
-    await title.dragTo(fourthTier);
+    await title.dragTo(anime.locator('#anime-drop-dock [data-anime-drop-score="4"]'));
     await fourthTier.getByRole("button", { name: "ワールドトリガー", exact: true }).waitFor();
     await anime.getByRole("button", { name: "視聴済み", exact: true }).click();
     await anime.getByRole("button", { name: /ワールドトリガー/ }).waitFor();
@@ -107,14 +109,74 @@ try {
     await anime.locator('[data-anime-tier="4"]').getByRole("button", { name: "ワールドトリガー" }).click();
     assert.ok(await season.getByRole("radio", { name: "星5" }).isChecked());
     assert.equal(await details.getByLabel("視聴状況").inputValue(), "watched");
-    assert.equal(await details.getByLabel("視聴状況").isDisabled(), true);
-    await page.keyboard.press("Escape");
+    await details.getByLabel("視聴状況").selectOption("watching");
+    await details.getByRole("button", { name: "保存", exact: true }).click();
+    await anime.getByRole("button", { name: "視聴途中", exact: true }).click();
+    const inProgress = anime.getByRole("button", { name: /ワールドトリガー/ });
+    await inProgress.waitFor();
+    await inProgress.dragTo(anime.locator('[data-anime-drop-status="watched"]'));
+    assert.equal(await inProgress.count(), 0);
+    await anime.getByRole("button", { name: "視聴済み", exact: true }).click();
+    await anime.getByRole("button", { name: /ワールドトリガー/ })
+      .dragTo(anime.locator('[data-anime-drop-status="watching"]'));
+    await anime.getByRole("button", { name: "視聴途中", exact: true }).click();
+    await inProgress.waitFor();
+    await anime.getByRole("button", { name: "Tier表", exact: true }).click();
+
+    await anime.getByRole("button", { name: "設定", exact: true }).click();
+    const settings = anime.getByRole("dialog", { name: "星ごとの評価コメント" });
+    await settings.getByLabel("星 4", { exact: true }).fill("何度でも見たい");
+    await settings.getByRole("button", { name: "保存", exact: true }).click();
+    await fourthTier.getByText("何度でも見たい").waitFor();
+
+    await anime.getByRole("button", { name: "作品を追加", exact: true }).click();
+    const add = anime.getByRole("dialog", { name: "作品を追加" });
+    await add.getByLabel("作品名", { exact: true }).fill("追加テスト作品");
+    await add.getByLabel(/シーズン・関連作/).fill("シーズン1\n劇場版");
+    await add.getByRole("button", { name: "追加", exact: true }).click();
+    const newTitle = anime.getByRole("button", { name: "追加テスト作品", exact: true });
+    await newTitle.click();
+    const added = anime.getByRole("dialog", { name: "追加テスト作品" });
+    await added.getByRole("group", { name: "劇場版", exact: true }).waitFor();
+    await added.getByRole("group", { name: "総合評価" }).locator('label:has(input[value="5"])').click();
+    assert.equal(await added.getByLabel("視聴状況").inputValue(), "watched");
+    await added.getByRole("button", { name: "保存", exact: true }).click();
+    await page.reload();
+    await newTitle.waitFor();
+    await fourthTier.getByText("何度でも見たい").waitFor();
+    await anime.getByRole("searchbox").fill("ポケモン");
+    await anime.getByRole("button", { name: "ポケットモンスター", exact: true }).click();
+    const pokemon = anime.getByRole("dialog", { name: "ポケットモンスター", exact: true });
+    await pokemon.getByRole("searchbox", { name: "シーズン・関連作を検索" }).fill("ミュウツーの逆襲");
+    assert.equal(await pokemon.getByRole("group", { name: /劇場版 ミュウツーの逆襲/ }).count(), 2);
+    await pokemon.getByRole("button", { name: "閉じる" }).click();
+    await anime.getByRole("searchbox").clear();
+
+    if (device === "desktop") {
+      await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+      await anime.getByRole("button", { name: "画像をコピー", exact: true }).click();
+      await anime.getByText("Tier表の画像をコピーしました。").waitFor();
+      assert.ok(await page.evaluate(async () => {
+        const [item] = await navigator.clipboard.read();
+        return (await item.getType("image/png")).size > 1_000;
+      }));
+      const [download] = await Promise.all([
+        page.waitForEvent("download"),
+        anime.getByRole("button", { name: "PNGを保存", exact: true }).click(),
+      ]);
+      assert.equal(download.suggestedFilename(), "kei-anime-tier.png");
+      const png = await readFile(await download.path());
+      assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+      assert.ok(png.readUInt32BE(16) > 600 && png.readUInt32BE(20) > 500);
+    }
     await anime.getByRole("button", { name: "Tier表を共有", exact: true }).click();
     const share = await anime.getByLabel("共有リンク").inputValue();
     assert.match(share, /#tier=world-trigger:45\.world-trigger-s2:5/);
     const viewer = await browser.newPage({ viewport: { width, height } });
     await viewer.goto(share, { waitUntil: "load" });
     await viewer.getByText("共有されたTier表", { exact: false }).waitFor();
+    await viewer.getByRole("button", { name: "追加テスト作品", exact: true }).waitFor();
+    await viewer.getByText("何度でも見たい").waitFor();
     await viewer.locator('[data-anime-tier="4"]').getByRole("button", { name: "ワールドトリガー", exact: true }).click();
     assert.equal(await viewer.getByRole("button", { name: "保存", exact: true }).isVisible(), false);
     assert.ok(await viewer.getByRole("group", { name: "キャラクターの好み", exact: true }).getByRole("radio", { name: "星5" }).isChecked());
@@ -165,6 +227,17 @@ try {
   await targets.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [await point(thirdStar)] });
   await targets.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await mobile.locator('[data-anime-tier="3"]').getByRole("button", { name: "ワールドトリガー", exact: true }).waitFor();
+  await mobile.getByRole("searchbox").fill("");
+  const lastGrip = mobile.locator(".anime-card-cell").filter({ hasText: "ワンパンマン" }).locator(".anime-drag-grip");
+  await lastGrip.scrollIntoViewIfNeeded();
+  const dockTop = (await mobileDock.boundingBox()).y;
+  assert.ok(dockTop >= 0 && dockTop < 72, "The drop dock follows the long catalog list");
+  await targets.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [await point(lastGrip)] });
+  const watching = mobileDock.locator('[data-anime-drop-status="watching"]');
+  await targets.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [await point(watching)] });
+  await targets.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await mobile.getByRole("button", { name: "視聴途中", exact: true }).click();
+  await mobile.getByRole("button", { name: /ワンパンマン/ }).waitFor();
   await mobile.close();
   console.log("PASS touch drag to the rating dock");
 } finally {

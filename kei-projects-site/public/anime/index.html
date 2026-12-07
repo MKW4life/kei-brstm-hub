@@ -23,7 +23,13 @@
         <header class="anime-heading">
           <h1 id="anime-title">アニメ評価</h1>
           <span id="anime-count"></span>
-          <button type="button" class="anime-share-button" id="anime-share" hidden>Tier表を共有</button>
+          <div class="anime-heading-actions">
+            <button type="button" id="anime-add" aria-haspopup="dialog" hidden>作品を追加</button>
+            <button type="button" id="anime-settings" aria-haspopup="dialog" hidden>設定</button>
+            <button type="button" id="anime-share" hidden>Tier表を共有</button>
+            <button type="button" id="anime-copy-image" hidden>画像をコピー</button>
+            <button type="button" id="anime-save-image" hidden>PNGを保存</button>
+          </div>
         </header>
         <p class="anime-shared-notice" id="anime-shared-notice" hidden>
           共有されたTier表 <a href="/anime/">自分の評価に戻る</a>
@@ -46,14 +52,13 @@
           </select>
         </div>
         <p id="anime-drag-tip" class="anime-drag-tip" hidden>
-          <span>作品を星の段へドラッグして評価できます。</span>
-          <span>カード右上のつまみを星へドラッグして評価できます。</span>
+          <span>作品を評価・視聴状況の欄へドラッグできます。</span>
+          <span>作品の右上のつまみを評価・視聴状況の欄へドラッグできます。</span>
         </p>
         <p id="anime-feedback" class="anime-feedback" role="status"></p>
-        <div id="anime-content"><p role="status">作品を読み込み中…</p></div>
         <div id="anime-drop-dock" class="anime-drop-dock" hidden aria-hidden="true">
-          <strong id="anime-drag-title"></strong>
-          <div class="anime-drop-options">
+          <div class="anime-drop-options anime-drop-ratings">
+            <strong>評価</strong>
             <span data-anime-drop-score="5">★ 5</span>
             <span data-anime-drop-score="4">★ 4</span>
             <span data-anime-drop-score="3">★ 3</span>
@@ -61,7 +66,15 @@
             <span data-anime-drop-score="1">★ 1</span>
             <span data-anime-drop-score="0">未評価</span>
           </div>
+          <div class="anime-drop-options anime-drop-states">
+            <strong>視聴状況</strong>
+            <span data-anime-drop-status="planned">見る予定</span>
+            <span data-anime-drop-status="watching">視聴途中</span>
+            <span data-anime-drop-status="watched">視聴済み</span>
+            <span data-anime-drop-status="">未設定</span>
+          </div>
         </div>
+        <div id="anime-content"><p role="status">作品を読み込み中…</p></div>
         <footer class="anime-footer" id="anime-footer" hidden>
           <span id="anime-local-note">評価・予定はこのブラウザーに保存</span>
           <a href="https://www.tvmaze.com/">一部の画像提供  TVmaze</a>
@@ -86,6 +99,37 @@
             <div class="anime-dialog-actions">
               <p id="anime-save-message" role="status"></p>
               <button type="submit">保存</button>
+            </div>
+          </form>
+        </dialog>
+        <dialog class="anime-dialog" id="anime-settings-dialog" aria-labelledby="anime-settings-title">
+          <form class="anime-settings-form" id="anime-settings-form">
+            <div class="anime-editor-heading">
+              <h2 id="anime-settings-title">星ごとの評価コメント</h2>
+              <button type="button" class="anime-close" data-anime-close aria-label="閉じる">×</button>
+            </div>
+            <div class="anime-editor-fields" id="anime-comment-fields"></div>
+            <div class="anime-dialog-actions">
+              <button type="button" class="anime-secondary" id="anime-reset-comments">既定に戻す</button>
+              <p id="anime-settings-message" role="status"></p>
+              <button type="submit">保存</button>
+            </div>
+          </form>
+        </dialog>
+        <dialog class="anime-dialog" id="anime-add-dialog" aria-labelledby="anime-add-title">
+          <form id="anime-add-form">
+            <div class="anime-editor-heading">
+              <h2 id="anime-add-title">作品を追加</h2>
+              <button type="button" class="anime-close" data-anime-close aria-label="閉じる">×</button>
+            </div>
+            <div class="anime-editor-fields">
+              <label>作品名<input name="title" maxlength="120" required></label>
+              <label>画像URL（任意）<input name="poster" type="url" placeholder="https://…" maxlength="2048"></label>
+              <label>シーズン・関連作（1行に1件、任意）<textarea name="installments" rows="4" maxlength="3600"></textarea></label>
+            </div>
+            <div class="anime-dialog-actions">
+              <p id="anime-add-message" role="status"></p>
+              <button type="submit">追加</button>
             </div>
           </form>
         </dialog>
