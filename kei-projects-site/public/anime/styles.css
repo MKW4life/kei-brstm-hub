@@ -193,6 +193,8 @@
 .anime-dialog-heading { display: grid; grid-template-columns: 54px minmax(0, 1fr) auto; align-items: start; gap: 12px; margin-bottom: 14px; }
 .anime-dialog-heading h3 { margin: 3px 0 6px; font-size: 21px; overflow-wrap: anywhere; }
 .anime-dialog-heading a { color: #b8b8c0; font-size: 12px; }
+.anime-dialog-heading #anime-edit { display: block; margin-top: 6px; padding: 4px 8px; font-size: 12px; }
+.anime-description { margin: 0 0 14px; color: #d4d4d8; font-size: 13px; overflow-wrap: anywhere; white-space: pre-wrap; }
 .anime-close { width: 38px; height: 38px; }
 .anime-rating { min-width: 0; margin: 0; padding: 0 0 8px; border: 0; }
 .anime-rating legend { margin-bottom: 5px; padding: 0; font-size: 13px; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
@@ -222,6 +224,9 @@
 .anime-editor-fields label { display: grid; gap: 4px; color: #e4e4e7; font-size: 13px; }
 .anime-editor-fields :is(input, textarea) { width: 100%; min-width: 0; padding: 8px; }
 .anime-editor-fields textarea { resize: vertical; }
+.anime-cover-editor { display: grid; grid-template-columns: 70px minmax(0, 1fr); align-items: start; gap: 10px; }
+.anime-cover-editor button { justify-self: start; padding: 5px 8px; font-size: 12px; }
+#anime-edit-installments { margin-bottom: 10px; max-height: 250px; overflow: auto; padding: 3px; }
 .anime-dialog-actions button:last-child { margin-inline-start: auto; }
 .anime-season-search { width: 100%; min-width: 0; margin-bottom: 8px; padding: 7px 9px; }
 

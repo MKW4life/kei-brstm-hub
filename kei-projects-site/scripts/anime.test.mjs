@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { decodeTier, encodeTier, getEntry, groupByTier, sortSchedule } from "../public/anime/model.mjs";
+import * as preferences from "../public/anime/preferences.mjs";
 
 const shows = [
   { id: "a", title: "A", installments: [{ id: "s1", title: "第1期" }] },
@@ -89,4 +90,26 @@ test("related works have independent rating IDs and old title IDs still load", (
   assert.equal(decodeTier(catalog, "magic-kaito-1412:50.magic-kaito-1412-s1:4")[kaito.id].seasons["magic-kaito-1412-s1"], 4);
   const shinchan = catalog.find(show => show.id === "crayon-shin-chan");
   assert.equal(shinchan.installments.filter(item => /^(映画 |しん次元)/.test(item.title)).length, 34);
+});
+
+test("editing a title, cover, and a season keeps the original rating IDs", () => {
+  const edits = {
+    a: {
+      title: "A revised",
+      description: "A series note",
+      posterUrl: "https://example.com/cover.png",
+      localCover: "data:image/jpeg;base64,AAAA",
+      installments: [{ id: "s1", title: "New season name" }, { id: "a-user-1", title: "Movie" }],
+    },
+  };
+  const local = preferences.parsePreferences(JSON.stringify({ edits }));
+  const [show] = preferences.applyShowEdits(shows, local.edits);
+  assert.equal(show.title, "A revised");
+  assert.equal(show.description, "A series note");
+  assert.equal(show.poster.url, edits.a.localCover);
+  assert.deepEqual(show.installments, [{ id: "s1", title: "New season name" }, { id: "a-user-1", title: "Movie" }]);
+  assert.deepEqual(getEntry(show, { a: { score: 4, seasons: { s1: 5 } } }).seasons, { s1: 5 });
+  const shared = preferences.parsePreferences(JSON.stringify({ edits }), { shared: true });
+  assert.equal(preferences.applyShowEdits(shows, shared.edits)[0].poster.url, edits.a.posterUrl);
+  assert.equal(shared.edits.a.description, undefined);
 });

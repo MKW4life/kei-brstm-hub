@@ -1,5 +1,5 @@
 import { decodeTier, encodeTier, getEntry, groupByTier, sortSchedule, unwatchedStates, watchStates } from "./model.mjs";
-import { customShow, defaultComments, httpsUrl, parsePreferences, titleKey } from "./preferences.mjs";
+import { applyShowEdits, coverUrl, customShow, defaultComments, httpsUrl, parsePreferences, titleKey } from "./preferences.mjs";
 
 const storageKey = "kei-projects-anime-v1";
 const preferencesKey = "kei-projects-anime-preferences-v1";
@@ -24,6 +24,9 @@ const settingsButton = byId("anime-settings");
 const addButton = byId("anime-add");
 const settingsForm = byId("anime-settings-form");
 const addForm = byId("anime-add-form");
+const editDialog = byId("anime-edit-dialog");
+const editForm = byId("anime-edit-form");
+const editButton = byId("anime-edit");
 const views = [...document.querySelectorAll("[data-anime-view]")];
 const formatter = new Intl.DateTimeFormat("ja-JP", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
 const watchViews = {
@@ -53,6 +56,9 @@ let view = "tier";
 let sharedView = false;
 let selected;
 let selectedTrigger;
+let editRevision = 0;
+let useLocalCover = false;
+let editPreviewUrl;
 let drag;
 let activeDrop;
 let exporting = false;
@@ -84,7 +90,7 @@ function readPreferences() {
 
 function applyPreferences(next) {
   preferences = next;
-  catalog = [...baseCatalog, ...preferences.shows];
+  catalog = applyShowEdits([...baseCatalog, ...next.shows], next.edits);
 }
 
 function savePreferences(next, message) {
@@ -111,17 +117,19 @@ function saveEntry(show, entry, message) {
   return true;
 }
 
-function focusCard(show) {
-  const updated = [...content.querySelectorAll("[data-anime-id]")].find(button => button.dataset.animeId === show.id);
-  (updated || search).focus({ preventScroll: true });
+function findCard(show) {
+  return content.querySelector(`[data-anime-id="${CSS.escape(show.id)}"]`);
 }
 
-function poster(show, detail = false) {
+function focusCard(show) {
+  (findCard(show) || search).focus({ preventScroll: true });
+}
+
+function poster(show, detail = false, src = coverUrl(show.poster?.url)) {
   const cover = element("div", "anime-poster");
   cover.setAttribute("aria-hidden", "true");
   cover.dataset.cover = String(Math.abs([...show.id].reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) | 0, 0)) % 4);
   cover.append(element("span", "anime-poster-title", show.title));
-  const src = httpsUrl(show.poster?.url);
   if (src) {
     const img = element("img");
     img.alt = "";
@@ -368,17 +376,25 @@ function syncWatchFields() {
   else if (overall.value === "unwatched") overall.value = "0";
 }
 
-function openDetails(show, trigger) {
-  const entry = getEntry(show, entries);
-  selected = show;
-  selectedTrigger = trigger;
+function renderShowDetails(show) {
   byId("anime-detail-title").textContent = show.title;
   byId("anime-detail-poster").replaceChildren(poster(show, true));
+  const description = byId("anime-description");
+  description.textContent = show.description ?? "";
+  description.hidden = !show.description;
   const source = byId("anime-image-source");
   const sourceUrl = httpsUrl(show.poster?.source ?? show.source);
   source.hidden = !sourceUrl;
   source.textContent = show.poster?.source ? "画像の出典" : "作品情報";
   if (sourceUrl) source.href = sourceUrl;
+}
+
+function openDetails(show, trigger) {
+  const entry = getEntry(show, entries);
+  selected = show;
+  selectedTrigger = trigger;
+  renderShowDetails(show);
+  editButton.hidden = sharedView;
   byId("anime-overall").replaceChildren(ratingField("総合評価", "score", entry.score));
   byId("anime-characters").replaceChildren(ratingField("キャラクターの好み", "characters", entry.characterScore));
   byId("anime-plan-fields").hidden = sharedView;
@@ -387,7 +403,12 @@ function openDetails(show, trigger) {
   dateField.value = entry.date;
   syncWatchFields();
   saveMessage.textContent = "";
+  renderSeasonRatings(show, entry.seasons);
+  dialog.showModal();
+  byId("anime-close").focus();
+}
 
+function renderSeasonRatings(show, scores) {
   const seasons = byId("anime-seasons");
   seasons.replaceChildren();
   if (show.installments.length) {
@@ -396,7 +417,7 @@ function openDetails(show, trigger) {
     details.append(element("summary", "", "シーズン・関連作の評価"));
     const ratings = [];
     for (const item of show.installments) {
-      const field = ratingField(item.title, `season:${item.id}`, entry.seasons[item.id] || 0);
+      const field = ratingField(item.title, `season:${item.id}`, scores[item.id] || 0);
       ratings.push({ field, title: titleKey(item.title) });
     }
     if (ratings.length > 12) {
@@ -413,8 +434,13 @@ function openDetails(show, trigger) {
     details.append(...ratings.map(({ field }) => field));
     seasons.append(details);
   }
-  dialog.showModal();
-  byId("anime-close").focus();
+}
+
+function seasonScores(show, data) {
+  return Object.fromEntries(show.installments.flatMap(item => {
+    const rating = Number(data.get(`season:${item.id}`));
+    return rating ? [[item.id, rating]] : [];
+  }));
 }
 
 form.addEventListener("submit", event => {
@@ -425,10 +451,7 @@ form.addEventListener("submit", event => {
   const characterScore = Number(data.get("characters"));
   const status = stateField.value || (!score && dateField.value ? "planned" : "");
   const date = ["planned", "watching", "candidate"].includes(status) ? dateField.value : "";
-  const seasons = Object.fromEntries(selected.installments.flatMap(item => {
-    const rating = Number(data.get(`season:${item.id}`));
-    return rating ? [[item.id, rating]] : [];
-  }));
+  const seasons = seasonScores(selected, data);
   if (!saveEntry(selected, { score, characterScore, status, statusOverride: true, date, seasons }, saveMessage)) return;
   dialog.close();
   render();
@@ -463,8 +486,14 @@ shareButton.addEventListener("click", async () => {
   const sharedPreferences = {
     comments: preferences.comments,
     shows: preferences.shows.filter(show => getEntry(show, entries).score > 0),
+    edits: Object.fromEntries(catalog.flatMap(show => {
+      const edit = preferences.edits[show.id];
+      if (!edit || !getEntry(show, entries).score) return [];
+      const { title, posterUrl, installments } = edit;
+      return title || posterUrl !== undefined || installments?.length ? [[show.id, { title, posterUrl, installments }]] : [];
+    })),
   };
-  const settings = Object.keys(sharedPreferences.comments).length || sharedPreferences.shows.length
+  const settings = Object.keys(sharedPreferences.comments).length || sharedPreferences.shows.length || Object.keys(sharedPreferences.edits).length
     ? `&settings=${encodeURIComponent(JSON.stringify(sharedPreferences))}` : "";
   url.hash = `tier=${encoded}${settings}`;
   shareOutput.hidden = false;
@@ -524,6 +553,168 @@ for (const button of document.querySelectorAll("[data-anime-close]")) {
   button.addEventListener("click", () => button.closest("dialog").close());
 }
 
+function splitTitles(value) {
+  return [...new Set(value.split(/\r?\n/).map(title => title.trim()).filter(Boolean))];
+}
+
+function renderEditCover() {
+  if (editPreviewUrl) URL.revokeObjectURL(editPreviewUrl);
+  const file = editForm.elements.image.files[0];
+  editPreviewUrl = file ? URL.createObjectURL(file) : undefined;
+  const src = editPreviewUrl || (useLocalCover ? coverUrl(selected.poster?.url) : httpsUrl(editForm.elements.poster.value.trim()));
+  byId("anime-edit-preview").replaceChildren(poster(selected, true, src ?? ""));
+}
+
+editButton.addEventListener("click", () => {
+  if (!selected || sharedView) return;
+  editRevision++;
+  const original = [...baseCatalog, ...preferences.shows].find(show => show.id === selected.id);
+  const edit = preferences.edits[selected.id];
+  editForm.reset();
+  editForm.elements.title.value = selected.title;
+  editForm.elements.description.value = selected.description ?? "";
+  editForm.elements.poster.value = edit?.posterUrl ?? original?.poster?.url ?? "";
+  useLocalCover = Boolean(edit?.localCover);
+  const fields = byId("anime-edit-installments");
+  fields.replaceChildren(...selected.installments.map(item => {
+    const input = element("input");
+    input.name = `title:${item.id}`;
+    input.setAttribute("aria-label", item.title);
+    input.maxLength = 120;
+    input.required = true;
+    input.value = item.title;
+    return input;
+  }));
+  editForm.querySelector("details").open = false;
+  byId("anime-edit-message").textContent = "";
+  renderEditCover();
+  editDialog.showModal();
+});
+
+editForm.elements.poster.addEventListener("input", () => {
+  useLocalCover = false;
+  editForm.elements.image.value = "";
+  renderEditCover();
+});
+editForm.elements.image.addEventListener("change", renderEditCover);
+byId("anime-remove-cover").addEventListener("click", () => {
+  editForm.elements.poster.value = "";
+  editForm.elements.image.value = "";
+  useLocalCover = false;
+  renderEditCover();
+});
+editDialog.addEventListener("close", () => {
+  if (editPreviewUrl) URL.revokeObjectURL(editPreviewUrl);
+  editPreviewUrl = undefined;
+  byId("anime-edit-preview").replaceChildren();
+});
+
+async function storeCover(file) {
+  if (file.size > 12 * 1024 * 1024 || !["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+    throw new Error("12 MB以下のJPEG・PNG・WebPを選んでください。");
+  }
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const scale = Math.min(1, 640 / Math.max(image.naturalWidth, image.naturalHeight));
+    const canvas = element("canvas");
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    const context = canvas.getContext("2d");
+    context.fillStyle = "#18181b";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", .82);
+  } catch {
+    throw new Error("画像を読み込めませんでした。別の画像を選んでください。");
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+editForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  if (!selected || sharedView || event.submitter?.disabled) return;
+  const show = selected;
+  const revision = editRevision;
+  const values = new FormData(editForm);
+  const title = values.get("title").trim();
+  const description = values.get("description").trim();
+  const cover = values.get("poster").trim();
+  const posterUrl = cover ? httpsUrl(cover) : "";
+  const message = byId("anime-edit-message");
+  if (!title || posterUrl === undefined) {
+    message.textContent = title ? "画像URLは https:// で始まるものを入力してください。" : "作品名を入力してください。";
+    return;
+  }
+  const enableLocalCover = useLocalCover;
+  const file = values.get("image");
+  const submit = editForm.querySelector('button[type="submit"]');
+  let image;
+  if (file?.size) {
+    submit.disabled = true;
+    try {
+      image = await storeCover(file);
+    } catch (error) {
+      message.textContent = error.message;
+      return;
+    } finally {
+      submit.disabled = false;
+    }
+  }
+  if (!editDialog.open || selected !== show || revision !== editRevision || sharedView) return;
+  const current = readPreferences();
+  const originals = [...baseCatalog, ...current.shows];
+  const original = originals.find(item => item.id === show.id);
+  const currentShows = applyShowEdits(originals, current.edits);
+  if (currentShows.some(item => item.id !== show.id && titleKey(item.title) === titleKey(title))) {
+    message.textContent = "同じ名前の作品がすでにあります。";
+    return;
+  }
+  const currentShow = currentShows.find(item => item.id === show.id);
+  if (!original || !currentShow) {
+    message.textContent = "作品情報を読み込めませんでした。";
+    return;
+  }
+  const installments = currentShow.installments.map(item => ({
+    id: item.id, title: values.get(`title:${item.id}`)?.trim() || item.title,
+  }));
+  const names = new Set(installments.map(item => titleKey(item.title)));
+  for (const name of splitTitles(values.get("installments"))) {
+    if (names.has(titleKey(name))) continue;
+    names.add(titleKey(name));
+    installments.push({ id: `${show.id}-user-${crypto.randomUUID()}`, title: name.slice(0, 120) });
+  }
+  const originalTitles = new Map(original.installments.map(item => [item.id, item.title]));
+  const installmentEdits = installments.filter(item => originalTitles.get(item.id) !== item.title);
+  if (installmentEdits.length > 150) {
+    message.textContent = "編集するシーズン・関連作は150件までです。";
+    return;
+  }
+  const localCover = image ?? (enableLocalCover ? current.edits[show.id]?.localCover : undefined);
+  const edit = {
+    ...(title !== original.title ? { title } : {}),
+    ...(description !== (original.description ?? "") ? { description } : {}),
+    ...(posterUrl !== (original.poster?.url ?? "") ? { posterUrl } : {}),
+    ...(localCover ? { localCover } : {}),
+    ...(installmentEdits.length ? { installments: installmentEdits } : {}),
+  };
+  const next = { ...current, edits: { ...current.edits } };
+  if (Object.keys(edit).length) next.edits[show.id] = edit;
+  else delete next.edits[show.id];
+  if (!savePreferences(next, message)) return;
+  const scores = seasonScores(show, new FormData(form));
+  selected = catalog.find(item => item.id === show.id);
+  editDialog.close();
+  render();
+  selectedTrigger = findCard(selected);
+  renderShowDetails(selected);
+  renderSeasonRatings(selected, scores);
+  saveMessage.textContent = "作品情報を保存しました。";
+});
+
 const commentFields = [5, 4, 3, 2, 1].map(score => {
   const label = element("label", "", `星 ${score}`);
   const input = element("input");
@@ -573,11 +764,11 @@ addForm.addEventListener("submit", event => {
     return;
   }
   const current = readPreferences();
-  if ([...baseCatalog, ...current.shows].some(show => titleKey(show.title) === titleKey(title))) {
+  if (applyShowEdits([...baseCatalog, ...current.shows], current.edits).some(show => titleKey(show.title) === titleKey(title))) {
     message.textContent = "同じ名前の作品がすでにあります。";
     return;
   }
-  const installments = [...new Set(values.get("installments").split(/\r?\n/).map(value => value.trim()).filter(Boolean))];
+  const installments = splitTitles(values.get("installments"));
   const show = customShow(`custom-${crypto.randomUUID()}`, title, cover, installments);
   if (!savePreferences({ ...current, shows: [...current.shows, show] }, message)) return;
   addForm.closest("dialog").close();
@@ -591,8 +782,9 @@ addForm.addEventListener("submit", event => {
 
 function loadView() {
   const fragment = new URLSearchParams(location.hash.slice(1));
-  const sharedPreferences = parsePreferences(fragment.get("settings"));
-  const shared = decodeTier([...baseCatalog, ...sharedPreferences.shows], fragment.get("tier"));
+  const sharedPreferences = parsePreferences(fragment.get("settings"), { shared: true });
+  const sharedCatalog = applyShowEdits([...baseCatalog, ...sharedPreferences.shows], sharedPreferences.edits);
+  const shared = decodeTier(sharedCatalog, fragment.get("tier"));
   sharedView = shared !== null;
   applyPreferences(sharedView ? sharedPreferences : readPreferences());
   entries = shared ?? readEntries();

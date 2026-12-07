@@ -206,6 +206,62 @@ try {
     assert.equal(await newTitle.count(), 0);
     await unwatchedTab.click();
     await listCard.waitFor();
+    if (device === "desktop") {
+      await anime.getByRole("button", { name: "Tier表", exact: true }).click();
+      await anime.getByRole("searchbox").fill("ワールドトリガー");
+      await title.click();
+      await details.getByRole("button", { name: "作品情報を編集" }).click();
+      const edit = anime.getByRole("dialog", { name: "作品情報を編集" });
+      await edit.getByLabel("作品名", { exact: true }).fill("ワールドトリガー 編集テスト");
+      await edit.getByLabel("作品メモ").fill("ここだけの視聴メモ");
+      await edit.getByLabel("画像URL").fill("https://example.com/anime-cover.png");
+      const file = await page.evaluate(() => {
+        const canvas = document.createElement("canvas");
+        canvas.width = 2;
+        canvas.height = 3;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#ff00ff";
+        ctx.fillRect(0, 0, 2, 3);
+        return canvas.toDataURL("image/png").split(",")[1];
+      });
+      await edit.getByLabel("画像ファイル").setInputFiles({ name: "cover.png", mimeType: "image/png", buffer: Buffer.from(file, "base64") });
+      await edit.getByText("シーズン・関連作を編集", { exact: true }).click();
+      await edit.getByRole("textbox", { name: "2ndシーズン", exact: true }).fill("第2期 新表記");
+      await edit.getByLabel("関連作を追加（1行に1件）").fill("新しい特別編");
+      await edit.getByRole("button", { name: "保存", exact: true }).click();
+      const updated = anime.getByRole("dialog", { name: "ワールドトリガー 編集テスト" });
+      await updated.getByText("ここだけの視聴メモ").waitFor();
+      assert.ok(await updated.getByRole("group", { name: "第2期 新表記" }).getByRole("radio", { name: "星5" }).isChecked());
+      await updated.getByRole("group", { name: "新しい特別編" }).waitFor();
+      assert.match(await updated.locator("#anime-detail-poster img").getAttribute("src"), /^data:image\/jpeg;base64,/);
+      await updated.getByRole("button", { name: "閉じる" }).click();
+      await page.reload();
+      await anime.getByRole("button", { name: "ワールドトリガー 編集テスト", exact: true }).waitFor();
+      await anime.getByRole("button", { name: "画像をコピー", exact: true }).click();
+      await anime.getByText("Tier表の画像をコピーしました。").waitFor();
+      assert.ok(await page.evaluate(async () => {
+        const [clipboard] = await navigator.clipboard.read();
+        const image = await createImageBitmap(await clipboard.getType("image/png"));
+        const canvas = document.createElement("canvas");
+        canvas.width = image.width;
+        canvas.height = image.height;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(image, 0, 0);
+        image.close();
+        const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        for (let offset = 0; offset < data.length; offset += 4) {
+          if (data[offset] > 235 && data[offset + 1] < 20 && data[offset + 2] > 235) return true;
+        }
+        return false;
+      }), "The local cover appears in the exported image");
+      await anime.getByRole("button", { name: "Tier表を共有", exact: true }).click();
+      const editedShare = new URL(await anime.getByLabel("共有リンク").inputValue());
+      const sharedEdit = JSON.parse(new URLSearchParams(editedShare.hash.slice(1)).get("settings")).edits["world-trigger"];
+      assert.equal(sharedEdit.title, "ワールドトリガー 編集テスト");
+      assert.equal(sharedEdit.posterUrl, "https://example.com/anime-cover.png");
+      assert.equal(sharedEdit.localCover, undefined);
+      assert.equal(sharedEdit.description, undefined);
+    }
     assert.equal(await page.evaluate(
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
     ), false, `Anime page horizontal overflow at width ${width}`);
