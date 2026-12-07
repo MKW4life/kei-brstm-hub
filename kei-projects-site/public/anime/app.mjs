@@ -1,4 +1,4 @@
-import { decodeTier, encodeTier, getEntry, groupByTier, sortSchedule, watchStates } from "./model.mjs";
+import { decodeTier, encodeTier, getEntry, groupByTier, sortSchedule, unwatchedStates, watchStates } from "./model.mjs";
 import { customShow, defaultComments, httpsUrl, parsePreferences, titleKey } from "./preferences.mjs";
 
 const storageKey = "kei-projects-anime-v1";
@@ -27,6 +27,10 @@ const addForm = byId("anime-add-form");
 const views = [...document.querySelectorAll("[data-anime-view]")];
 const formatter = new Intl.DateTimeFormat("ja-JP", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
 const watchViews = {
+  unwatched: {
+    statuses: unwatchedStates,
+    empty: "「未視聴」か「見る予定」にした作品がここに表示されます。",
+  },
   schedule: {
     statuses: ["planned", "candidate"],
     empty: "視聴予定はありません。作品を開いて「見る予定」を選ぶと追加できます。",
@@ -167,7 +171,8 @@ function finishDrop(zone) {
   const score = Number(zone.dataset.animeDropScore);
   const next = status !== undefined
     ? { ...previous, status, statusOverride: true, date: status ? previous.date : "" }
-    : { ...previous, score, ...(score ? { status: "watched", statusOverride: false } : {}) };
+    : { ...previous, score, ...(score ? { status: "watched", statusOverride: false }
+      : unwatchedStates.includes(previous.status) ? { status: "", date: "" } : {}) };
   if (!saveEntry(show, next, feedback)) return;
   render();
   focusCard(show);
@@ -277,7 +282,7 @@ function displaySchedule(plan, empty) {
       const time = element("time", "", formatter.format(new Date(entry.date)));
       time.dateTime = entry.date;
       meta.append(time);
-    } else if (entry.status !== "watched") {
+    } else if (entry.status !== "watched" && entry.status !== "unwatched") {
       meta.append(element("span", "", "日付未定"));
     }
     meta.append(element("span", "anime-plan-state", entry.score ? `★ ${entry.score}` : watchStates[entry.status]));
@@ -299,9 +304,11 @@ function render() {
   );
   const list = watchViews[view];
   const planned = list ? sortSchedule(shows, entries, list.statuses) : null;
-  byId("anime-count").textContent = `${(planned || shows).length}作品`;
+  const tiers = list ? null : groupByTier(shows, entries);
+  const count = planned ? planned.length : [...tiers.values()].reduce((total, members) => total + members.length, 0);
+  byId("anime-count").textContent = `${count}作品`;
   dropDock.hidden = sharedView;
-  byId("anime-drag-tip").hidden = sharedView || !(planned || shows).length;
+  byId("anime-drag-tip").hidden = sharedView || !count;
   settingsButton.hidden = sharedView;
   addButton.hidden = sharedView;
   shareButton.hidden = sharedView || view !== "tier";
@@ -315,12 +322,11 @@ function render() {
     button.hidden = sharedView;
     button.setAttribute("aria-pressed", String(button.dataset.animeView === view));
   }
-  if (!shows.length) {
+  if (!shows.length || (!list && !count)) {
     content.replaceChildren(dropDock, element("p", "anime-empty", "該当する作品はありません。"));
   } else if (list) {
     content.replaceChildren(dropDock, displaySchedule(planned, list.empty));
   } else {
-    const tiers = groupByTier(shows, entries);
     const unrated = tiers.get(0);
     tiers.delete(0);
     const sections = [displayTiers(tiers), dropDock];
@@ -334,15 +340,18 @@ function ratingField(label, name, value) {
   group.disabled = sharedView;
   group.append(element("legend", "", label));
   const options = element("div", "anime-stars");
-  for (let score = 0; score <= 5; score++) {
-    const option = element("label", score ? "anime-star" : "anime-unrated");
+  const choices = name === "score" && !sharedView ? ["unwatched", 0, 1, 2, 3, 4, 5] : [0, 1, 2, 3, 4, 5];
+  for (const choice of choices) {
+    const star = typeof choice === "number" && choice > 0;
+    const label = choice === "unwatched" ? "未視聴" : "未評価";
+    const option = element("label", star ? "anime-star" : "anime-unrated");
     const input = element("input", "visually-hidden");
     input.type = "radio";
     input.name = name;
-    input.value = String(score);
-    input.checked = score === value;
-    input.setAttribute("aria-label", score ? `星${score}` : "未評価");
-    const symbol = element("span", "", score ? "★" : "未評価");
+    input.value = String(choice);
+    input.checked = choice === value;
+    input.setAttribute("aria-label", star ? `星${choice}` : label);
+    const symbol = element("span", "", star ? "★" : label);
     symbol.setAttribute("aria-hidden", "true");
     option.append(input, symbol);
     options.append(option);
@@ -352,8 +361,11 @@ function ratingField(label, name, value) {
 }
 
 function syncWatchFields() {
-  dateField.disabled = stateField.value === "watched";
-  if (stateField.value === "planned") form.querySelector('input[name="score"][value="0"]').checked = true;
+  const status = stateField.value;
+  dateField.disabled = status === "watched" || status === "unwatched";
+  const overall = form.elements.score;
+  if (unwatchedStates.includes(status)) overall.value = "unwatched";
+  else if (overall.value === "unwatched") overall.value = "0";
 }
 
 function openDetails(show, trigger) {
@@ -409,7 +421,7 @@ form.addEventListener("submit", event => {
   event.preventDefault();
   if (!selected || sharedView) return;
   const data = new FormData(form);
-  const score = Number(data.get("score"));
+  const score = Number(data.get("score")) || 0;
   const characterScore = Number(data.get("characters"));
   const status = stateField.value || (!score && dateField.value ? "planned" : "");
   const date = ["planned", "watching", "candidate"].includes(status) ? dateField.value : "";
@@ -423,7 +435,15 @@ form.addEventListener("submit", event => {
   focusCard(selected);
 });
 form.addEventListener("change", event => {
-  if (event.target.name === "score" && Number(event.target.value) > 0) stateField.value = "watched";
+  if (event.target.name === "score") {
+    const value = event.target.value;
+    if (Number(value) > 0) stateField.value = "watched";
+    else if (value === "unwatched" && stateField.value !== "planned") stateField.value = "unwatched";
+    else if (value === "0" && unwatchedStates.includes(stateField.value)) {
+      stateField.value = "";
+      dateField.value = "";
+    }
+  }
   if (event.target === stateField || event.target.name === "score") syncWatchFields();
 });
 

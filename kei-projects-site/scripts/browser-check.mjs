@@ -185,15 +185,27 @@ try {
     await anime.getByRole("searchbox").fill("追加テスト作品");
     await newTitle.click();
     await added.getByLabel("視聴状況").selectOption("planned");
-    assert.ok(await added.getByRole("group", { name: "総合評価" }).getByRole("radio", { name: "未評価" }).isChecked());
+    assert.ok(await added.getByRole("group", { name: "総合評価" }).getByRole("radio", { name: "未視聴" }).isChecked());
     await added.getByRole("button", { name: "保存", exact: true }).click();
-    const unrated = anime.locator('[data-anime-tier="0"]').getByRole("button", { name: "追加テスト作品", exact: true });
-    await unrated.dragTo(anime.locator('#anime-drop-dock [data-anime-drop-score="5"]'));
+    assert.equal(await newTitle.count(), 0);
+    const unwatchedTab = anime.getByRole("button", { name: "未視聴", exact: true });
+    await unwatchedTab.click();
+    const listCard = anime.getByRole("button", { name: /追加テスト作品/ });
+    await listCard.dragTo(anime.locator('#anime-drop-dock [data-anime-drop-score="5"]'));
+    await anime.getByRole("button", { name: "Tier表", exact: true }).click();
     const rated = anime.locator('[data-anime-tier="5"]').getByRole("button", { name: "追加テスト作品", exact: true });
-    await rated.dragTo(anime.locator('[data-anime-drop-status="planned"]'));
-    await unrated.waitFor();
+    const planDrop = anime.locator('[data-anime-drop-status="planned"]');
+    await planDrop.scrollIntoViewIfNeeded();
+    await rated.dragTo(planDrop);
+    assert.equal(await newTitle.count(), 0);
     await anime.getByRole("button", { name: "視聴予定", exact: true }).click();
-    await anime.getByRole("button", { name: /追加テスト作品/ }).waitFor();
+    await listCard.dragTo(anime.locator('#anime-drop-dock [data-anime-drop-score="0"]'));
+    await anime.getByRole("button", { name: "Tier表", exact: true }).click();
+    const unrated = anime.locator('[data-anime-tier="0"]').getByRole("button", { name: "追加テスト作品", exact: true });
+    await unrated.dragTo(anime.locator('[data-anime-drop-status="unwatched"]'));
+    assert.equal(await newTitle.count(), 0);
+    await unwatchedTab.click();
+    await listCard.waitFor();
     assert.equal(await page.evaluate(
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
     ), false, `Anime page horizontal overflow at width ${width}`);
@@ -249,6 +261,12 @@ try {
   await targets.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [await point(watching)] });
   await targets.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await mobile.getByRole("button", { name: "視聴途中", exact: true }).click();
+  await mobile.getByRole("button", { name: /ワンパンマン/ }).waitFor();
+  await lastGrip.scrollIntoViewIfNeeded();
+  await targets.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [await point(lastGrip)] });
+  await targets.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [await point(mobileDock.locator('[data-anime-drop-status="unwatched"]'))] });
+  await targets.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await mobile.getByRole("button", { name: "未視聴", exact: true }).click();
   await mobile.getByRole("button", { name: /ワンパンマン/ }).waitFor();
   await mobile.close();
   console.log("PASS touch drag to the rating dock");

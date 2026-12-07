@@ -240,4 +240,5 @@
   .anime-toolbar :is(input, select) { max-width: 100%; }
   .anime-heading-actions { margin-inline-start: 0; flex-basis: 100%; }
   .anime-drop-options span { padding-inline: 5px; }
+  .anime-stars .anime-star { min-width: 30px; }
 }
