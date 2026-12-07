@@ -87,10 +87,11 @@ try {
     const season = details.getByRole("group", { name: /2ndシーズン/ });
     await season.locator('label:has(input[value="5"])').click();
     await details.getByRole("group", { name: "キャラクターの好み", exact: true }).locator('label:has(input[value="5"])').click();
-    await details.getByLabel("視聴状況").selectOption("planned");
+    await details.getByLabel("視聴状況").selectOption("unwatched");
     await details.getByLabel("視聴予定日").fill("2027-01-03");
     await details.getByRole("button", { name: "保存", exact: true }).click();
-    await anime.getByRole("button", { name: "視聴予定" }).click();
+    assert.equal(await anime.getByRole("button", { name: "視聴予定", exact: true }).count(), 0);
+    await anime.getByRole("button", { name: "未視聴", exact: true }).click();
     assert.equal(await anime.locator('time[datetime="2027-01-03"]').count(), 1);
     await anime.getByRole("button", { name: /ワールドトリガー/ }).click();
     await details.getByLabel("視聴状況").selectOption("watching");
@@ -150,6 +151,12 @@ try {
     await pokemon.getByRole("searchbox", { name: "シーズン・関連作を検索" }).fill("ミュウツーの逆襲");
     assert.equal(await pokemon.getByRole("group", { name: /劇場版 ミュウツーの逆襲/ }).count(), 2);
     await pokemon.getByRole("button", { name: "閉じる" }).click();
+    await anime.getByRole("searchbox").fill("DATE A LIVE");
+    await anime.getByRole("button", { name: "デート・ア・ライブ", exact: true }).click();
+    const dateALive = anime.getByRole("dialog", { name: "デート・ア・ライブ", exact: true });
+    await dateALive.getByRole("group", { name: "デート・ア・ライブⅤ", exact: true }).waitFor();
+    await dateALive.getByRole("group", { name: /デート・ア・ライブF Last Date/ }).waitFor();
+    await dateALive.getByRole("button", { name: "閉じる" }).click();
     await anime.getByRole("searchbox").clear();
 
     if (device === "desktop") {
@@ -185,7 +192,7 @@ try {
     await viewer.close();
     await anime.getByRole("searchbox").fill("追加テスト作品");
     await newTitle.click();
-    await added.getByLabel("視聴状況").selectOption("planned");
+    await added.getByLabel("視聴状況").selectOption("unwatched");
     assert.ok(await added.getByRole("group", { name: "総合評価" }).getByRole("radio", { name: "未視聴" }).isChecked());
     await added.getByRole("button", { name: "保存", exact: true }).click();
     assert.equal(await newTitle.count(), 0);
@@ -195,11 +202,11 @@ try {
     await listCard.dragTo(anime.locator('#anime-drop-dock [data-anime-drop-score="5"]'));
     await anime.getByRole("button", { name: "Tier表", exact: true }).click();
     const rated = anime.locator('[data-anime-tier="5"]').getByRole("button", { name: "追加テスト作品", exact: true });
-    const planDrop = anime.locator('[data-anime-drop-status="planned"]');
-    await planDrop.scrollIntoViewIfNeeded();
-    await rated.dragTo(planDrop);
+    const unwatchedDrop = anime.locator('[data-anime-drop-status="unwatched"]');
+    await unwatchedDrop.scrollIntoViewIfNeeded();
+    await rated.dragTo(unwatchedDrop);
     assert.equal(await newTitle.count(), 0);
-    await anime.getByRole("button", { name: "視聴予定", exact: true }).click();
+    await unwatchedTab.click();
     await listCard.dragTo(anime.locator('#anime-drop-dock [data-anime-drop-score="0"]'));
     await anime.getByRole("button", { name: "Tier表", exact: true }).click();
     const unrated = anime.locator('[data-anime-tier="0"]').getByRole("button", { name: "追加テスト作品", exact: true });

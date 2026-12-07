@@ -1,4 +1,4 @@
-import { decodeTier, encodeTier, getEntry, groupByTier, sortSchedule, unwatchedStates, watchStates } from "./model.mjs";
+import { decodeTier, encodeTier, getEntry, groupByTier, sortSchedule, watchStates } from "./model.mjs";
 import { applyShowEdits, coverUrl, customShow, defaultComments, httpsUrl, parsePreferences, titleKey } from "./preferences.mjs";
 
 const storageKey = "kei-projects-anime-v1";
@@ -31,12 +31,8 @@ const views = [...document.querySelectorAll("[data-anime-view]")];
 const formatter = new Intl.DateTimeFormat("ja-JP", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
 const watchViews = {
   unwatched: {
-    statuses: unwatchedStates,
-    empty: "「未視聴」か「見る予定」にした作品がここに表示されます。",
-  },
-  schedule: {
-    statuses: ["planned", "candidate"],
-    empty: "視聴予定はありません。作品を開いて「見る予定」を選ぶと追加できます。",
+    statuses: ["unwatched", "candidate"],
+    empty: "「未視聴」にした作品と視聴予定がここに表示されます。",
   },
   watching: {
     statuses: ["watching"],
@@ -180,7 +176,7 @@ function finishDrop(zone) {
   const next = status !== undefined
     ? { ...previous, status, statusOverride: true, date: status ? previous.date : "" }
     : { ...previous, score, ...(score ? { status: "watched", statusOverride: false }
-      : unwatchedStates.includes(previous.status) ? { status: "", date: "" } : {}) };
+      : previous.status === "unwatched" ? { status: "", date: "" } : {}) };
   if (!saveEntry(show, next, feedback)) return;
   render();
   focusCard(show);
@@ -370,9 +366,9 @@ function ratingField(label, name, value) {
 
 function syncWatchFields() {
   const status = stateField.value;
-  dateField.disabled = status === "watched" || status === "unwatched";
+  dateField.disabled = status === "watched";
   const overall = form.elements.score;
-  if (unwatchedStates.includes(status)) overall.value = "unwatched";
+  if (status === "unwatched") overall.value = "unwatched";
   else if (overall.value === "unwatched") overall.value = "0";
 }
 
@@ -449,8 +445,8 @@ form.addEventListener("submit", event => {
   const data = new FormData(form);
   const score = Number(data.get("score")) || 0;
   const characterScore = Number(data.get("characters"));
-  const status = stateField.value || (!score && dateField.value ? "planned" : "");
-  const date = ["planned", "watching", "candidate"].includes(status) ? dateField.value : "";
+  const status = stateField.value || (!score && dateField.value ? "unwatched" : "");
+  const date = ["unwatched", "watching", "candidate"].includes(status) ? dateField.value : "";
   const seasons = seasonScores(selected, data);
   if (!saveEntry(selected, { score, characterScore, status, statusOverride: true, date, seasons }, saveMessage)) return;
   dialog.close();
@@ -461,8 +457,8 @@ form.addEventListener("change", event => {
   if (event.target.name === "score") {
     const value = event.target.value;
     if (Number(value) > 0) stateField.value = "watched";
-    else if (value === "unwatched" && stateField.value !== "planned") stateField.value = "unwatched";
-    else if (value === "0" && unwatchedStates.includes(stateField.value)) {
+    else if (value === "unwatched") stateField.value = "unwatched";
+    else if (value === "0" && stateField.value === "unwatched") {
       stateField.value = "";
       dateField.value = "";
     }

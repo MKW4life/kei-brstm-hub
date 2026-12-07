@@ -751,5 +751,18 @@
     {"id":"hanakappa-tv-1","title":"はなかっぱ（TVシリーズ）"},
     {"id":"hanakappa-film-1","title":"劇場版 はなかっぱ 花さけ！パッカ～ん♪ 蝶の国の大冒険"},
     {"id":"hanakappa-short-1","title":"ザッツ はなかっぱミュージカル パンとごはん、どっちなの!?"}
+  ]},
+  {"id":"date-a-live","title":"デート・ア・ライブ","collection":"mylist","aliases":["DATE A LIVE","デートアライブ","デアラ"],"poster":{"url":"https://static.tvmaze.com/uploads/images/medium_portrait/644/1612238.jpg","source":"https://www.tvmaze.com/shows/8199/date-a-live"},"installments":[
+    {"id":"date-a-live-s1","title":"デート・ア・ライブ（第1期）"},
+    {"id":"date-a-live-ova-1","title":"OVA DATE TO DATE"},
+    {"id":"date-a-live-s2","title":"デート・ア・ライブⅡ"},
+    {"id":"date-a-live-ova-2","title":"OVA 狂三スターフェスティバル"},
+    {"id":"date-a-live-mayuri","title":"劇場版デート・ア・ライブ 万由里ジャッジメント"},
+    {"id":"date-a-live-s3","title":"デート・ア・ライブⅢ"},
+    {"id":"date-a-live-bullet-1","title":"デート・ア・バレット デッド・オア・バレット"},
+    {"id":"date-a-live-bullet-2","title":"デート・ア・バレット ナイトメア・オア・クイーン"},
+    {"id":"date-a-live-s4","title":"デート・ア・ライブⅣ"},
+    {"id":"date-a-live-s5","title":"デート・ア・ライブⅤ"},
+    {"id":"date-a-live-last-date","title":"デート・ア・ライブF Last Date（2027年3月26日公開予定）"}
   ]}
 ]

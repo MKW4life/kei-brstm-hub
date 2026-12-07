@@ -50,12 +50,12 @@ test("an explicit watch status can change a rated series back to in progress", (
   assert.equal(encodeTier(shows, entries), "a:43.s1:5");
 });
 
-test("a planned title is unwatched, clears its overall tier, and keeps its related ratings", () => {
+test("a legacy planned title becomes unwatched and keeps its date and related ratings", () => {
   const entries = {
     a: { score: 4, characterScore: 3, seasons: { s1: 5 }, status: "planned", statusOverride: true, date: "2027-01-03" },
   };
   assert.deepEqual(getEntry(shows[0], entries), {
-    score: 0, characterScore: 3, seasons: { s1: 5 }, status: "planned", date: "2027-01-03",
+    score: 0, characterScore: 3, seasons: { s1: 5 }, status: "unwatched", date: "2027-01-03",
   });
   assert.ok(!groupByTier(shows, entries).get(0).includes(shows[0]));
   assert.ok(sortSchedule(shows, entries).includes(shows[0]));
@@ -64,9 +64,9 @@ test("a planned title is unwatched, clears its overall tier, and keeps its relat
 
 test("an explicitly unwatched title is separate from an unrated title", () => {
   const entries = { a: { status: "unwatched", statusOverride: true, score: 4, date: "2027-01-03" } };
-  assert.deepEqual(getEntry(shows[0], entries), { score: 0, characterScore: 0, seasons: {}, status: "unwatched", date: "" });
+  assert.deepEqual(getEntry(shows[0], entries), { score: 0, characterScore: 0, seasons: {}, status: "unwatched", date: "2027-01-03" });
   assert.deepEqual(groupByTier(shows, entries).get(0).map(show => show.id), ["b", "c"]);
-  assert.deepEqual(sortSchedule(shows, entries, ["unwatched", "planned"]).map(show => show.id), ["a"]);
+  assert.deepEqual(sortSchedule(shows, entries, ["unwatched"]).map(show => show.id), ["a"]);
 });
 
 test("the tier share link round-trips ratings without leaking dates or watch-list entries", () => {
