@@ -48,8 +48,15 @@ check("Kei's profile replaces the retired links and is visible without JavaScrip
   assert.match(html, /<section class="profile-card" id="kei" aria-label="KeiのSNS">/);
   assert.doesNotMatch(html, /↗/);
   assert.doesNotMatch(html, /Track Stats|Item Overlay|href="\/stats"|href="\/lounge\/item-counter"/);
-  assert.deepEqual(html.match(/<script\b[^>]*>/gi), ['<script type="module" src="./anime/app.mjs">']);
+  assert.doesNotMatch(html, /<script\b/i);
   assert.doesNotMatch(html, /hasumimihate\.chatgpt\.site/);
+});
+
+check("Anime ratings open from the profile links", () => {
+  const profile = html.match(/<section\b[^>]*id="kei"[\s\S]*?<\/section>/)?.[0];
+  assert.match(profile ?? "", /href="\/anime\/"/);
+  assert.doesNotMatch(html, /class="profile-card anime-board"/);
+  assert.match(read("public/anime/index.html"), /src="\/anime\/app\.mjs"/);
 });
 
 check("Firebase deployment remains manual and preview-first", () => {

@@ -25,7 +25,7 @@ const server = createServer(async (request, response) => {
     response.writeHead(400).end();
     return;
   }
-  const sitePath = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
+  const sitePath = (pathname.endsWith("/") ? pathname + "index.html" : pathname).replace(/^\/+/, "");
   const filename = resolve(publicDir, sitePath);
   if (!filename.startsWith(publicDir + sep)) {
     response.writeHead(403).end();
@@ -65,7 +65,10 @@ try {
     const social = page.getByRole("region", { name: "KeiのSNS" });
     assert.equal(await social.isVisible(), true);
     assert.equal(await social.getByRole("heading").count(), 0);
-    assert.equal(await social.getByRole("link").count(), 5);
+    assert.equal(await social.getByRole("link").count(), 6);
+    assert.equal(await page.getByRole("region", { name: "アニメ評価" }).count(), 0);
+    await social.getByRole("link", { name: "アニメ評価", exact: true }).click();
+    assert.match(new URL(page.url()).pathname, /^\/anime\/?$/);
     const anime = page.getByRole("region", { name: "アニメ評価" });
     await anime.getByRole("button", { name: "Tier表" }).waitFor();
     const posterSizes = await anime.locator('.anime-card .anime-poster').evaluateAll(posters =>
@@ -92,6 +95,11 @@ try {
     await anime.locator('[data-anime-tier="4"]').getByRole("button", { name: "ワールドトリガー" }).click();
     assert.ok(await season.getByRole("radio", { name: "星5" }).isChecked());
     await page.keyboard.press("Escape");
+    assert.equal(await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+    ), false, `Anime page horizontal overflow at width ${width}`);
+    await page.getByRole("link", { name: "Kei Projects ホーム", exact: true }).click();
+    assert.equal(new URL(page.url()).pathname, "/");
     assert.doesNotMatch(await page.locator("main").innerText(), /↗/);
     assert.equal(await page.getByRole("link", { name: /Item Overlay|Track Stats/ }).count(), 0);
     for (const [text, href] of [
