@@ -49,6 +49,17 @@ test("an explicit watch status can change a rated series back to in progress", (
   assert.equal(encodeTier(shows, entries), "a:43.s1:5");
 });
 
+test("moving a rated title to the plan clears its overall tier and keeps its related ratings", () => {
+  const entries = {
+    a: { score: 4, characterScore: 3, seasons: { s1: 5 }, status: "planned", statusOverride: true, date: "2027-01-03" },
+  };
+  assert.deepEqual(getEntry(shows[0], entries), {
+    score: 0, characterScore: 3, seasons: { s1: 5 }, status: "planned", date: "2027-01-03",
+  });
+  assert.ok(groupByTier(shows, entries).get(0).includes(shows[0]));
+  assert.equal(encodeTier(shows, entries), "");
+});
+
 test("the tier share link round-trips ratings without leaking dates or watch-list entries", () => {
   const entries = {
     a: { score: 3, characterScore: 5, seasons: { s1: 4 }, status: "watched", date: "2026-12-23" },

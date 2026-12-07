@@ -353,6 +353,7 @@ function ratingField(label, name, value) {
 
 function syncWatchFields() {
   dateField.disabled = stateField.value === "watched";
+  if (stateField.value === "planned") form.querySelector('input[name="score"][value="0"]').checked = true;
 }
 
 function openDetails(show, trigger) {

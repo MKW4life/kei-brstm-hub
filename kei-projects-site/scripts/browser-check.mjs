@@ -182,6 +182,18 @@ try {
     assert.ok(await viewer.getByRole("group", { name: "キャラクターの好み", exact: true }).getByRole("radio", { name: "星5" }).isChecked());
     assert.equal(await viewer.evaluate(() => localStorage.getItem("kei-projects-anime-v1")), null);
     await viewer.close();
+    await anime.getByRole("searchbox").fill("追加テスト作品");
+    await newTitle.click();
+    await added.getByLabel("視聴状況").selectOption("planned");
+    assert.ok(await added.getByRole("group", { name: "総合評価" }).getByRole("radio", { name: "未評価" }).isChecked());
+    await added.getByRole("button", { name: "保存", exact: true }).click();
+    const unrated = anime.locator('[data-anime-tier="0"]').getByRole("button", { name: "追加テスト作品", exact: true });
+    await unrated.dragTo(anime.locator('#anime-drop-dock [data-anime-drop-score="5"]'));
+    const rated = anime.locator('[data-anime-tier="5"]').getByRole("button", { name: "追加テスト作品", exact: true });
+    await rated.dragTo(anime.locator('[data-anime-drop-status="planned"]'));
+    await unrated.waitFor();
+    await anime.getByRole("button", { name: "視聴予定", exact: true }).click();
+    await anime.getByRole("button", { name: /追加テスト作品/ }).waitFor();
     assert.equal(await page.evaluate(
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
     ), false, `Anime page horizontal overflow at width ${width}`);
