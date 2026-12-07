@@ -2,7 +2,7 @@ export const watchStates = {
   "": "未設定",
   candidate: "候補",
   planned: "見る予定",
-  watching: "視聴中",
+  watching: "視聴途中",
   watched: "視聴済み",
 };
 
@@ -12,16 +12,20 @@ function validScore(value) {
 
 export function getEntry(show, entries) {
   const saved = entries[show.id] ?? {};
+  const score = validScore(saved.score);
+  const fallback = show.collection === "memo" ? "candidate" : "";
+  const status = score ? "watched" : Object.hasOwn(watchStates, saved.status) ? saved.status : fallback;
   const date = typeof saved.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(saved.date) &&
     new Date(saved.date).toJSON()?.slice(0, 10) === saved.date ? saved.date : "";
   return {
-    score: validScore(saved.score),
+    score,
+    characterScore: validScore(saved.characterScore),
     seasons: Object.fromEntries(show.installments.flatMap(({ id }) => {
       const score = validScore(saved.seasons?.[id]);
       return score ? [[id, score]] : [];
     })),
-    status: Object.hasOwn(watchStates, saved.status) ? saved.status : (show.collection === "memo" ? "candidate" : ""),
-    date,
+    status,
+    date: status === "watched" ? "" : date,
   };
 }
 
@@ -31,10 +35,38 @@ export function groupByTier(shows, entries) {
   return tiers;
 }
 
-export function sortSchedule(shows, entries) {
+export function sortSchedule(shows, entries, statuses = ["planned", "candidate"]) {
   return shows.map(show => ({ show, entry: getEntry(show, entries) }))
-    .filter(({ entry }) => ["planned", "watching", "candidate"].includes(entry.status))
+    .filter(({ entry }) => statuses.includes(entry.status))
     .sort((a, b) => (a.entry.date || "9999").localeCompare(b.entry.date || "9999") ||
       (a.entry.status === "candidate") - (b.entry.status === "candidate"))
     .map(({ show }) => show);
+}
+
+export function encodeTier(shows, entries) {
+  return shows.flatMap(show => {
+    const { score, characterScore, seasons } = getEntry(show, entries);
+    if (!score) return [];
+    const details = Object.entries(seasons).map(([id, rating]) => `${id}:${rating}`);
+    return [[`${show.id}:${score}${characterScore}`, ...details].join(".")];
+  }).join(",");
+}
+
+export function decodeTier(shows, encoded) {
+  if (!encoded || encoded.length > 16_384) return null;
+  const catalog = new Map(shows.map(show => [show.id, show]));
+  const entries = new Map();
+  for (const row of encoded.split(",")) {
+    const [overall, ...details] = row.split(".");
+    const match = /^([a-z0-9-]+):([1-5])([0-5])$/.exec(overall);
+    if (!match) continue;
+    const [, id, score, characterScore] = match;
+    const show = catalog.get(id);
+    if (!show) continue;
+    const seasons = Object.fromEntries(details.map(detail => detail.split(":"))
+      .filter(([key, rating]) => /^[1-5]$/.test(rating) && show.installments.some(item => item.id === key))
+      .map(([key, rating]) => [key, Number(rating)]));
+    entries.set(id, { score: Number(score), characterScore: Number(characterScore), seasons });
+  }
+  return entries.size ? Object.fromEntries(entries) : null;
 }

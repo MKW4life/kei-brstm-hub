@@ -23,11 +23,20 @@
         <header class="anime-heading">
           <h1 id="anime-title">アニメ評価</h1>
           <span id="anime-count"></span>
+          <button type="button" class="anime-share-button" id="anime-share" hidden>Tier表を共有</button>
         </header>
+        <p class="anime-shared-notice" id="anime-shared-notice" hidden>
+          共有されたTier表 <a href="/anime/">自分の評価に戻る</a>
+        </p>
+        <label class="anime-share-output" id="anime-share-output" hidden>
+          共有リンク <input id="anime-share-url" type="url" readonly>
+        </label>
         <div class="anime-toolbar" id="anime-toolbar" hidden>
           <div class="anime-views" role="group" aria-label="表示を切り替え">
             <button type="button" data-anime-view="tier" aria-pressed="true">Tier表</button>
             <button type="button" data-anime-view="schedule" aria-pressed="false">視聴予定</button>
+            <button type="button" data-anime-view="watching" aria-pressed="false">視聴途中</button>
+            <button type="button" data-anime-view="watched" aria-pressed="false">視聴済み</button>
           </div>
           <input id="anime-search" type="search" placeholder="作品名で検索" aria-label="アニメ作品名で検索">
           <select id="anime-collection" aria-label="リストで絞り込み">
@@ -36,9 +45,25 @@
             <option value="memo">メモ候補</option>
           </select>
         </div>
+        <p id="anime-drag-tip" class="anime-drag-tip" hidden>
+          <span>作品を星の段へドラッグして評価できます。</span>
+          <span>カード右上のつまみを星へドラッグして評価できます。</span>
+        </p>
+        <p id="anime-feedback" class="anime-feedback" role="status"></p>
         <div id="anime-content"><p role="status">作品を読み込み中…</p></div>
+        <div id="anime-drop-dock" class="anime-drop-dock" hidden aria-hidden="true">
+          <strong id="anime-drag-title"></strong>
+          <div class="anime-drop-options">
+            <span data-anime-drop-score="5">★ 5</span>
+            <span data-anime-drop-score="4">★ 4</span>
+            <span data-anime-drop-score="3">★ 3</span>
+            <span data-anime-drop-score="2">★ 2</span>
+            <span data-anime-drop-score="1">★ 1</span>
+            <span data-anime-drop-score="0">未評価</span>
+          </div>
+        </div>
         <footer class="anime-footer" id="anime-footer" hidden>
-          <span>評価・予定はこのブラウザーに保存</span>
+          <span id="anime-local-note">評価・予定はこのブラウザーに保存</span>
           <a href="https://www.tvmaze.com/">一部の画像提供  TVmaze</a>
         </footer>
         <dialog class="anime-dialog" id="anime-details" aria-labelledby="anime-detail-title">
@@ -52,7 +77,8 @@
               <button type="button" class="anime-close" id="anime-close" aria-label="閉じる">×</button>
             </div>
             <div id="anime-overall"></div>
-            <div class="anime-plan-fields">
+            <div id="anime-characters"></div>
+            <div class="anime-plan-fields" id="anime-plan-fields">
               <label>視聴状況<select id="anime-state" name="status"></select></label>
               <label>視聴予定日<input type="date" id="anime-date" name="date"></label>
             </div>
