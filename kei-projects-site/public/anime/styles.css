@@ -303,3 +303,14 @@ main { padding-top:28px }
   .anime-drop-options span {padding-inline:4px}
   .anime-tier:has(.anime-empty-tier) .anime-tier-heading {padding:7px 9px}
 }
+
+@media(max-width:490px) {
+  .anime-heading-actions { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)) }
+  .anime-heading-actions button { grid-column:span 2; padding-inline:2px }
+  .anime-heading-actions :is(#anime-add,#anime-settings) { grid-column:span 3 }
+  .anime-heading-actions:has(#anime-add[hidden]) { display:flex }
+  .anime-heading-actions:has(#anime-add[hidden]) button {flex:1}
+  .anime-drop-options { width:100%; align-items:center }
+  .anime-drop-options span { flex:1 0 auto; padding-inline:2px; white-space:nowrap }
+  .anime-drop-options strong { padding-inline:0; font-size:10px }
+}

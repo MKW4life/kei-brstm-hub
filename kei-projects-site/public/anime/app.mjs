@@ -257,8 +257,7 @@ function card(show) {
 function galleryCard(show) {
   const item = card(show);
   const entry = getEntry(show, entries);
-  const badge = element("span", "gallery-status", entry.score ? "★ " + entry.score : watchStates[entry.status] || "未評価");
-  if (!entry.score && !entry.status) badge.textContent = "未評価";
+  const badge = element("span", "gallery-status", entry.score ? "★ " + entry.score : entry.status ? watchStates[entry.status] : "未評価");
   if (entry.score) badge.classList.add("rated");
   item.querySelector(".anime-poster").append(badge);
   return item;
