@@ -205,6 +205,7 @@ export default function BrstmAudioPlayer({ url, source, track, onToggleLap3, com
       {tags && <span className={styles.audioTags} title={tags}>{tags}</span>}
     </div>
     <div className={styles.audioTransport}>
+      <span aria-hidden="true" className={styles.meter} data-playing={playing}><i /><i /><i /><i /><i /></span>
       <button type="button" className={styles.playPause} aria-label={playing ? (ja ? "一時停止" : "Pause") : (ja ? "再生" : "Play")}
         disabled={!ready || loopMode === "loading"} onClick={togglePlayback}>{playing ? "Ⅱ" : "▶"}</button>
       <div className={styles.seekControls}>

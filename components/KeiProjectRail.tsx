@@ -6,6 +6,7 @@ import styles from "./KeiProjectRail.module.css";
 
 type KeiProjectRailProps = {
   // Kept for compatibility with older admin/public calls.
+  inline?: boolean;
   volume?: number;
   onVolumeChange?: (volume: number) => void;
   showVolume?: boolean;
@@ -14,11 +15,11 @@ type KeiProjectRailProps = {
 const projectsBase = (process.env.NEXT_PUBLIC_KEI_PROJECTS_URL?.trim() ||
   "https://kei-projects.kei-projects.workers.dev").replace(/\/+$/, "");
 
-export default function KeiProjectRail(_props: KeiProjectRailProps) {
+export default function KeiProjectRail({ inline }: KeiProjectRailProps) {
   const [projectsOpen, setProjectsOpen] = useState(false);
 
   return (
-    <aside className={styles.rail} aria-label="Kei Projects">
+    <aside className={inline ? styles.inline : styles.rail} aria-label="Kei Projects">
       <div className={styles.projectArea}>
         <button
           className={styles.projectButton}
@@ -44,6 +45,7 @@ export default function KeiProjectRail(_props: KeiProjectRailProps) {
             </a>
 
             <a className={styles.projectItem} href={projectsBase + "/table"}>Table Overlay</a>
+            <a className={styles.projectItem} href={projectsBase + "/anime/"}>アニメ評価</a>
           </div>
         )}
       </div>

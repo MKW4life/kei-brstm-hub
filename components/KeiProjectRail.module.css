@@ -75,3 +75,11 @@
     min-width: 184px;
   }
 }
+
+.inline { position:relative; z-index:160; margin-right:18px; flex:none }
+.inline .projectButton { display:flex; align-items:center; gap:9px; font-size:14px; background:transparent; border:0; padding:0 4px; box-shadow:none; color:white }
+.inline .projectButton::before { content:""; width:36px; height:36px; border-radius:50%; background:#26262c url("https://kei-projects.kei-projects.workers.dev/mii.png") center/122% no-repeat }
+.inline .projectButton::after { content:""; width:6px; height:6px; transform:rotate(45deg); border:solid #999; border-width:0 1.5px 1.5px 0; margin-bottom:4px }
+.inline .projectPanel { position:absolute; top:100%; left:0 }
+@media(max-width:600px){ .inline { margin-right:0 } .inline .projectButton { gap:5px; font-size:12px } }
+@media(max-width:420px){ .inline .projectButton { font-size:0; min-width:0; gap:3px } }

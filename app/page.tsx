@@ -38,7 +38,7 @@ type MusicPack = {
   created_at: string;
 };
 
-type CategoryFilter = "すべて" | "コースBGM" | "その他BGM" | "Music Pack" | "Pack作成";
+type CategoryFilter = "favorites" | "すべて" | "コースBGM" | "その他BGM" | "Music Pack" | "Pack作成";
 type Version = "normal" | "lap3";
 type PublicPreview = {
   track: Track;
@@ -224,6 +224,23 @@ export default function Home() {
   const [category, setCategory] = useState<CategoryFilter>("すべて");
   const [sort, setSort] = useState<"newest" | "name">("newest");
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
+  const [favorites, setFavorites] = useState<number[]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const stored = JSON.parse(localStorage.getItem("kei-music-favorites-v1") || "[]");
+      return Array.isArray(stored) ? stored.filter(Number.isInteger) : [];
+    } catch { return []; }
+  });
+  const [saveFailed, setSaveFailed] = useState(false);
+  function toggleFavorite(id: number) {
+    const next = favorites.includes(id) ? favorites.filter(item => item !== id) : [...favorites, id];
+    setFavorites(next);
+    setRandomTrackId(null);
+    try {
+      localStorage.setItem("kei-music-favorites-v1", JSON.stringify(next));
+      setSaveFailed(false);
+    } catch { setSaveFailed(true); }
+  }
   const [loopOnly, setLoopOnly] = useState(false);
   const [randomTrackId, setRandomTrackId] = useState<number | null>(null);
   const [registeredTracks, setTracks] = useState<Track[]>([]);
@@ -237,26 +254,22 @@ export default function Home() {
   const tracks = useMemo(() => registeredTracks.map(track => withHubLoopType(oggCatalog, track)), [registeredTracks, oggCatalog]);
   const [converting, setConverting] = useState<{ key: string; progress: number } | null>(null);
   const [volume, setVolume] = useState(0.25);
+  useEffect(() => {
+    // Restore after hydration so the server and first client render agree.
+    const frame = requestAnimationFrame(() => {
+      try {
+        const value = Number(localStorage.getItem("kei-brstm-hub-volume") ?? 0.25);
+        if (Number.isFinite(value)) setVolume(Math.min(0.5, Math.max(0, value)));
+      } catch { /* storage is unavailable */ }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  function changeVolume(value: number) {
+    setVolume(value);
+    try { localStorage.setItem("kei-brstm-hub-volume", String(value)); } catch { /* session only */ }
+  }
   const playingKey = preview?.key ?? null;
   const t = translations[language];
-
-  useEffect(() => {
-    loadTracks();
-    loadPacks();
-    loadTagDefinitions();
-
-    const savedVolume = window.localStorage.getItem("kei-brstm-hub-volume");
-    if (savedVolume !== null) {
-      const parsed = Number(savedVolume);
-      if (!Number.isNaN(parsed)) {
-        setVolume(Math.min(0.5, Math.max(0, parsed)));
-      }
-    }
-  }, []);
-
-  useEffect(() => {
-    window.localStorage.setItem("kei-brstm-hub-volume", String(volume));
-  }, [volume]);
 
   useEffect(() => {
     document.documentElement.lang = language;
@@ -274,8 +287,6 @@ export default function Home() {
   }, []);
 
   async function loadTracks() {
-    setLoading(true);
-    setLoadError(false);
 
     const { data, error } = await supabase
       .from("tracks")
@@ -359,6 +370,14 @@ export default function Home() {
     setTagDefinitions((data as TagDefinition[]) ?? []);
   }
 
+  useEffect(() => {
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) void Promise.all([loadTracks(), loadPacks(), loadTagDefinitions()]);
+    });
+    return () => { cancelled = true; };
+  }, []);
+
   function getDisplayTitle(track: Track) {
     return language === "en" ? track.title_en || track.title : track.title;
   }
@@ -382,7 +401,8 @@ export default function Home() {
     const direction = sortDirection === "asc" ? 1 : -1;
 
     return [...tracks]
-      .filter((track) => category === "すべて" || track.category === category)
+      .filter((track) => category === "favorites" ? favorites.includes(track.id) :
+        category === "すべて" || track.category === category)
       .filter((track) => !loopOnly || hasLoop(track.loop_type))
       .filter((track) =>
         matchesTagSearch(track.tags, tagQuery, tagMatchMode, tagAliasMap)
@@ -413,6 +433,7 @@ export default function Home() {
     tracks,
     query,
     category,
+    favorites,
     sort,
     sortDirection,
     loopOnly,
@@ -452,6 +473,7 @@ export default function Home() {
     { value: "すべて" as CategoryFilter, label: t.all },
     { value: "コースBGM" as CategoryFilter, label: t.courseBgm },
     { value: "その他BGM" as CategoryFilter, label: t.otherBgm },
+    { value: "favorites" as CategoryFilter, label: language === "ja" ? "♥ お気に入り" : "♥ Favorites" },
     { value: "Music Pack" as CategoryFilter, label: t.musicPack },
     { value: "Pack作成" as CategoryFilter, label: t.packCreator },
   ];
@@ -487,7 +509,7 @@ export default function Home() {
 
   function handleRandomPick() {
     if (filteredTracks.length === 0) return;
-    const randomIndex = Math.floor(Math.random() * filteredTracks.length);
+    const randomIndex = Math.floor((crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32) * filteredTracks.length);
     setRandomTrackId(filteredTracks[randomIndex].id);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -658,12 +680,13 @@ export default function Home() {
 
   const otherPreview = preview && previewFor(preview.track, preview.version === "normal" ? "lap3" : "normal", preview.key);
   return (
-    <div className="page hubPage">
+    <div className="page hubPage musicLibrary">
       <SiteBackdrop />
-      <KeiProjectRail />
+
 
       <header className="header">
         <div className="headerInner">
+          <KeiProjectRail inline />
           <div
             style={{
               display: "flex",
@@ -673,11 +696,10 @@ export default function Home() {
             }}
           >
             <Link className="logoArea linkLogo" href="/music">
-              <div className="logo">♫</div>
               <span>Kei BRSTM Hub</span>
             </Link>
 
-            <VolumeControl volume={volume} onVolumeChange={setVolume} />
+            <VolumeControl volume={volume} onVolumeChange={changeVolume} />
           </div>
 
           <div className="headerButtons">
@@ -723,7 +745,11 @@ export default function Home() {
               : undefined
           }
         >
-          <h1>Kei BRSTM Hub</h1>
+          <div>
+            <div className="studioLabel">MUSIC LIBRARY</div>
+            <h1>Kei BRSTM Hub</h1>
+          </div>
+          <div aria-hidden="true" className="recordArt"><span /></div>
         </section>
 
         <section
@@ -870,6 +896,7 @@ export default function Home() {
             </div>
           )}
 
+          {saveFailed && <p role="status">{language === "ja" ? "この端末にお気に入りを保存できません" : "Favorites cannot be saved on this device"}</p>}
           <div className="categories">
             {categories.map((item) => (
               <button
@@ -930,7 +957,15 @@ export default function Home() {
             {!loading && !loadError && (
               <div className="trackList">
                 {visibleTracks.map((track) => (
-                  <article className="trackCard" key={track.id}>
+                  <article className="trackCard" key={track.id} data-preview={preview?.track.id === track.id}>
+                    <button className="favoriteToggle" type="button" aria-pressed={favorites.includes(track.id)}
+                      title={language === "ja" ? "お気に入り" : "Favorite"}
+                      aria-label={(language === "ja" ? "お気に入り " : "Favorite ") + getDisplayTitle(track)}
+                      onClick={() => toggleFavorite(track.id)}>
+                      <svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+                        <path d="M12 21 3.8 13C-2 7 5 0 10 5l2 2 2-2c5-5 12 2 6.2 8Z" />
+                      </svg>
+                    </button>
                     <div className="trackInfo">
                       <div className="trackTitleRow">
                         <h3>{getDisplayTitle(track)}</h3>
@@ -980,7 +1015,9 @@ export default function Home() {
                 ))}
 
                 {visibleTracks.length === 0 && (
-                  <div className="empty">{t.empty}</div>
+                  <div className="empty">{category === "favorites" && !favorites.length
+                    ? (language === "ja" ? "曲のハートを押すと、ここに表示されます。" : "Select a heart to add a track here.")
+                    : t.empty}</div>
                 )}
               </div>
             )}

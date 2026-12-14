@@ -120,3 +120,5 @@
     transform: none;
   }
 }
+
+@media(max-width:420px){ :global(.musicLibrary) .panel { left:-54px; transform:none } }

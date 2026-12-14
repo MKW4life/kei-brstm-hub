@@ -1098,3 +1098,55 @@ a {
 }
 
 .bulkDeleteTools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px;margin-bottom:14px;border:1px solid #444;border-radius:8px}.bulkDeleteTools>strong{margin-right:auto}.bulkDeleteTools>p{width:100%;margin:0;font-size:12px}.bulkTrackCheck{margin-bottom:12px;align-self:flex-start}.bulkDeleteBackdrop{position:fixed;inset:0;z-index:1000;background:#000b;display:grid;place-items:center;padding:20px}.bulkDeleteDialog{background:#141416;border:1px solid #555;border-radius:10px;padding:22px;width:min(660px,100%);max-height:90dvh;overflow:auto}.bulkDeleteDialog h2{font-size:20px}.bulkDeleteDialog p{font-size:12px;color:#bbb}.bulkDeleteDialog ul{max-height:40dvh;overflow:auto;padding:0;list-style:none;margin:16px 0}.bulkDeleteDialog li{border-bottom:1px solid #333;padding:9px 0}.bulkDeleteDialog small{display:block;color:#aaa;margin-top:4px}.bulkDeleteDialog .adminActions{margin-top:18px}
+
+/* Public music library */
+.musicLibrary { --music-accent:#ff896c; --control-glow:0 8px 24px #ff6d4526 }
+.musicLibrary .headerInner { max-width:1480px; padding-block:12px; justify-content:start }
+.musicLibrary .headerButtons { margin-left:auto }
+.musicLibrary .headerButtons > * { min-height:38px; font-size:13px; padding:8px 14px }
+.musicLibrary .headerButtons .primaryButton { background:#1b1b1f; color:#ccc; border:1px solid #343438 }
+.musicLibrary .logoArea { color:#b7b6bc; font-size:13px; padding-left:18px; border-left:1px solid #464648 }
+.musicLibrary .hero { display:flex; align-items:center; justify-content:space-between; position:relative; margin:24px 0 15px; background:radial-gradient(ellipse at 83% 60%,#7c3122,transparent 46%),linear-gradient(105deg,#141417 28%,#381e1a); overflow:hidden; padding:26px 30px; border-radius:20px; border:1px solid #ffffff12 }
+.musicLibrary .hero h1 { font:700 clamp(28px,4vw,48px)/1.14 Arial,sans-serif; letter-spacing:-.05em }
+.studioLabel { font:700 11px Arial; color:var(--music-accent); letter-spacing:.18em; margin-bottom:9px }
+.recordArt { position:absolute; inset:0 0 0 48%; display:grid; place-items:center; pointer-events:none }
+.recordArt::before { content:""; position:absolute; inset:0; background:repeating-linear-gradient(90deg,#ff9675 0 2px, transparent 2px 8px); clip-path:polygon(0 50%,15% 41%,18% 25%,25% 46%,32% 17%,36% 38%,40% 27%,50% 43%,70% 30%,79% 43%,88% 21%,95% 38%,100% 33%,100% 67%,95% 62%,88% 79%,79% 57%,70% 70%,50% 57%,40% 73%,36% 62%,32% 83%,25% 54%,18% 75%,15% 59%); opacity:.66 }
+.recordArt span { position:absolute; left:47%; height:150%; aspect-ratio:1; border-radius:50%; background:repeating-radial-gradient(transparent 0 2px,#ffffff10 2px 3px),repeating-conic-gradient(from -30deg,#07080b,#393235 33deg,#0b0808 68deg,#0a090b 100deg,#201a1c 137deg,#07080b 180deg); display:grid; place-items:center; box-shadow:0 0 32px #08040480 }
+.recordArt span::before { content:""; width:40%; aspect-ratio:1; background:#ff7956 url("https://kei-projects.kei-projects.workers.dev/mii.png") center/123% no-repeat; border-radius:50%; border:3px solid #191416 }
+.musicLibrary .controls { background:#101013; border-radius:16px }
+.musicLibrary .controls :is(.search,.sort,.secondaryButton) { min-height:42px; font-size:14px }
+.musicLibrary .controls :is(.search,.sort):focus { border-color:var(--music-accent) }
+.musicLibrary .categories { margin-top:12px; gap:8px }
+.musicLibrary .category { font-size:13px; font-weight:bold; padding:9px 15px; color:#c5c4c9 }
+.musicLibrary .category.active,.musicLibrary .playButton.playing { background:var(--music-accent); color:#180e09 }
+.musicLibrary .library { padding-top:26px }
+.musicLibrary .trackCard { position:relative; background:linear-gradient(145deg,#161619,#101013); border-radius:14px }
+.musicLibrary .trackCard[data-preview=true],.musicLibrary .publicPreviewDock { border-color:#e5846b; background:linear-gradient(105deg,#2b1c19,#161618) }
+.musicLibrary .trackCard .trackTitleRow { padding-right:26px; gap:6px }
+.favoriteToggle { position:absolute; top:4px; right:4px; width:34px; height:34px; display:grid; place-items:center; color:#939298; fill:transparent; border:0; background:transparent; border-radius:50% }
+.favoriteToggle:is(:hover,[aria-pressed=true]) { color:var(--music-accent) }
+.favoriteToggle[aria-pressed=true] { fill:currentColor }
+@media(max-width:900px){
+  .musicLibrary .controlTop { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px }
+  .musicLibrary .controlTop .search { grid-column:1/-1 }
+  .musicLibrary .controlTop > * { min-width:0 !important; padding-inline:6px }
+  .musicLibrary .controlTop .sort:nth-child(3):last-child,.musicLibrary .controlTop .sort:nth-child(2):nth-last-child(2) { grid-column:span 2 }
+  .musicLibrary .hero { padding:21px 20px }
+}
+@media(max-width:700px){
+  .musicLibrary .headerInner { gap:6px; padding:9px 12px }
+  .musicLibrary .headerButtons { gap:6px }
+  .musicLibrary .headerButtons > * { padding:6px 9px; font-size:12px }
+  .musicLibrary .logoArea { display:none }
+  .musicLibrary .hero { margin:15px 0 12px; padding:18px 14px; border-radius:14px }
+  .musicLibrary .hero h1 { font-size:clamp(22px,6vw,32px) }
+  .musicLibrary .studioLabel { font-size:9px; margin-bottom:5px }
+  .recordArt span { left:auto; right:7%; height:119% }
+  .musicLibrary .controls { padding:10px }
+  .musicLibrary .controlTop,.musicLibrary .tagFilterRow { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px }
+  .musicLibrary .tagFilterRow { margin-top:6px }
+  .musicLibrary .tagFilterRow .selectedTagFilters { grid-column:1/-1; grid-row:2 }
+  .musicLibrary .controls :is(.sort,.secondaryButton,.search) { font-size:12px; min-width:0; min-height:38px; padding-inline:6px }
+  .musicLibrary .categories { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px }
+  .musicLibrary .category { padding:9px 1px; font-size:clamp(10px,2.8vw,13px); border-radius:8px }
+}
