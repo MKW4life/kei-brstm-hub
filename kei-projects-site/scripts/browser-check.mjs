@@ -79,6 +79,9 @@ try {
     assert.ok(posterSizes.every(([w, h]) =>
       Math.abs(w - posterSizes[0][0]) <= 1 && Math.abs(h - posterSizes[0][1]) <= 1
     ));
+    await anime.getByRole("button", { name: "ギャラリー" }).click();
+    assert.equal(await anime.locator(".anime-gallery .gallery-status").count(), posterSizes.length);
+    await anime.getByRole("button", { name: "Tier表", exact: true }).click();
     const title = anime.getByRole("button", { name: "ワールドトリガー", exact: true });
     assert.equal(await anime.locator('#anime-drop-dock + .anime-tiers [data-anime-tier="0"]').count(), 1);
     assert.equal(await anime.locator('.anime-tiers:has([data-anime-tier="5"]) + #anime-drop-dock').count(), 1);

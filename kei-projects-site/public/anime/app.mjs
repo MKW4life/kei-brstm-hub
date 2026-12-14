@@ -118,7 +118,11 @@ function findCard(show) {
 }
 
 function focusCard(show) {
-  (findCard(show) || search).focus({ preventScroll: true });
+  const item = findCard(show);
+  (item || search).focus({ preventScroll: true });
+  if (item && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    item.animate([{ boxShadow: "0 0 0 3px #ffce72, 0 0 30px #ffcb6955" }, {boxShadow:"none"}], { duration: 640 });
+  }
 }
 
 function poster(show, detail = false, src = coverUrl(show.poster?.url)) {
@@ -250,6 +254,16 @@ function card(show) {
   return addDragControl(cell, button, show);
 }
 
+function galleryCard(show) {
+  const item = card(show);
+  const entry = getEntry(show, entries);
+  const badge = element("span", "gallery-status", entry.score ? "★ " + entry.score : watchStates[entry.status] || "未評価");
+  if (!entry.score && !entry.status) badge.textContent = "未評価";
+  if (entry.score) badge.classList.add("rated");
+  item.querySelector(".anime-poster").append(badge);
+  return item;
+}
+
 function displayTiers(tiers) {
   const board = element("div", "anime-tiers");
   for (const [score, members] of tiers) {
@@ -310,7 +324,8 @@ function render() {
   const list = watchViews[view];
   const planned = list ? sortSchedule(shows, entries, list.statuses) : null;
   const tiers = list ? null : groupByTier(shows, entries);
-  const count = planned ? planned.length : [...tiers.values()].reduce((total, members) => total + members.length, 0);
+  const gallery = view === "gallery";
+  const count = gallery ? shows.length : planned ? planned.length : [...tiers.values()].reduce((total, members) => total + members.length, 0);
   byId("anime-count").textContent = `${count}作品`;
   dropDock.hidden = sharedView;
   byId("anime-drag-tip").hidden = sharedView || !count;
@@ -329,6 +344,10 @@ function render() {
   }
   if (!shows.length || (!list && !count)) {
     content.replaceChildren(dropDock, element("p", "anime-empty", "該当する作品はありません。"));
+  } else if (gallery) {
+    const grid = element("div", "anime-grid anime-gallery");
+    grid.append(...shows.map(galleryCard));
+    content.replaceChildren(dropDock, grid);
   } else if (list) {
     content.replaceChildren(dropDock, displaySchedule(planned, list.empty));
   } else {

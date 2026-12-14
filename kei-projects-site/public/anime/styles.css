@@ -247,3 +247,59 @@
   .anime-drop-options span { padding-inline: 5px; }
   .anime-stars .anime-star { min-width: 30px; }
 }
+
+/* Anime library */
+body { background:radial-gradient(ellipse 70% 440px at 74% 0,#211b13,transparent),#090a0c }
+.shell { width:min(1240px,calc(100% - 48px)) }
+.site-header { justify-content:space-between; gap:14px; flex-wrap:wrap; height:auto; padding:15px 0 }
+.brand-mark { border-radius:50%; background:#26262c url(/mii.png) center/123% no-repeat }
+.project-links { display:flex; gap:22px; align-items:center }
+.project-links a { font-size:13px; font-weight:bold; text-decoration:none; color:#cac8c4 }
+.project-links a:hover { color:#ffd88a }
+main { padding-top:28px }
+.anime-board { --gold:#ffda8d; background:transparent; padding:0; border:none }
+.anime-title-group div { font:bold 11px Arial; letter-spacing:.18em; color:var(--gold); margin-bottom:6px }
+.anime-heading { align-items:center; margin-bottom:20px }
+.anime-heading h1 { font-size:clamp(26px,3vw,36px) }
+#anime-count { align-self:end; margin-bottom:6px }
+.anime-heading-actions button { padding:10px 12px; border-radius:10px }
+.anime-toolbar { padding:11px; background:#121316; border:1px solid #303034; border-radius:15px; margin-bottom:8px }
+.anime-views button[aria-pressed=true], .anime-dialog-actions button[type=submit], #anime-share:enabled { color:#231905; background:var(--gold); border-color:var(--gold); font-weight:bold }
+.anime-board button:not(:disabled):hover { box-shadow:0 6px 20px #ffc76220; border-color:#b89b60 }
+.anime-tier-heading { background:linear-gradient(105deg,color-mix(in srgb,var(--tier-color) 9%,#141416),#141416) }
+.anime-tier:has(.anime-empty-tier) { display:block; min-height:0 }
+.anime-tier:has(.anime-empty-tier) .anime-tier-heading {display:flex; align-items:baseline; gap:12px; padding:9px 12px}
+.anime-tier:has(.anime-empty-tier) h3 {flex:none}
+.anime-tier:has(.anime-empty-tier) p {margin:0}
+.anime-empty-tier {display:none}
+.anime-tier-heading p {overflow-wrap:anywhere}
+.anime-board .anime-card {background:#17181b; border-radius:11px; transition:background .2s,border-color .2s}
+.anime-poster {border-radius:8px}
+.anime-drop-dock { background:#161619fa; box-shadow:0 5px 12px #0003; border-radius:12px }
+.anime-drop-options span {border-color:#3f4047;background:#202125}
+.anime-drop-ratings [data-anime-drop-active] {background:var(--gold);color:#211907}
+.anime-gallery { padding:0;gap:12px }
+.gallery-status { position:absolute; left:6px; bottom:6px; padding:4px 7px; background:#101013e6; color:white; border-radius:6px; font-size:11px; font-weight:bold }
+.gallery-status.rated {color:#201705; background:var(--gold)}
+@media(prefers-reduced-motion:no-preference) {
+  .anime-star:has(input:checked) {animation:star-in .23s ease-out}
+  @keyframes star-in {50%{transform:scale(1.24)}}
+  .anime-card img {transition:transform .24s}
+  .anime-card:hover img {transform:scale(1.04)}
+}
+@media(max-width:720px){
+  .shell {width:calc(100% - 24px)}
+  .site-header {padding:12px 0}
+  .project-links {gap:12px; flex-wrap:wrap}
+  .project-links a {font-size:12px}
+  main {padding-top:20px}
+  .anime-heading-actions { margin:0; flex-basis:100%; gap:5px }
+  .anime-heading-actions button {font-size:12px; padding:8px 9px}
+  .anime-toolbar {padding:8px}
+  .anime-views {gap:4px; width:100%}
+  .anime-views button {padding:6px 4px; font-size:clamp(10px,2.9vw,13px); flex:auto}
+  .anime-gallery {gap:7px}
+  .anime-drop-options {gap:3px}
+  .anime-drop-options span {padding-inline:4px}
+  .anime-tier:has(.anime-empty-tier) .anime-tier-heading {padding:7px 9px}
+}
