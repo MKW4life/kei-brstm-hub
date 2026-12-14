@@ -519,7 +519,8 @@ export default function Home() {
     const source = getHubOggSource(oggCatalog, normal ? track.brstm_url : track.brstm_lap3_url);
     const fallback = normal ? track.preview_url : track.preview_lap3_url;
     const url = source?.url ?? fallback;
-    return url ? { track, version, key, url, source, fallback } : null;
+    return url ? { track, version, key, url, fallback,
+      source: source && !hasLoop(track.loop_type) ? { ...source, loopStart: null } : source } : null;
   }
 
   function handlePreview(track: Track, version: Version, label: string) {
