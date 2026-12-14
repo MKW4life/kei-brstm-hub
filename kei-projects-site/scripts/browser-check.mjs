@@ -14,6 +14,7 @@ const types = {
   ".js": "text/javascript; charset=utf-8",
   ".mjs": "text/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",
+  ".png": "image/png",
   ".svg": "image/svg+xml",
 };
 
@@ -62,12 +63,12 @@ try {
     assert.equal(await page.title(), "Kei Projects");
     assert.equal(await page.getByRole("heading", { name: "Kei Projects" }).count(), 1);
     assert.equal(await page.locator(".project-card:visible").count(), 3);
-    const social = page.getByRole("region", { name: "KeiのSNS" });
+    const social = page.getByRole("navigation", { name: "KeiのSNS" });
     assert.equal(await social.isVisible(), true);
     assert.equal(await social.getByRole("heading").count(), 0);
-    assert.equal(await social.getByRole("link").count(), 6);
+    assert.equal(await social.getByRole("link").count(), 3);
     assert.equal(await page.getByRole("region", { name: "アニメ評価" }).count(), 0);
-    await social.getByRole("link", { name: "アニメ評価", exact: true }).click();
+    await page.getByRole("link", { name: "アニメ評価", exact: true }).click();
     assert.match(new URL(page.url()).pathname, /^\/anime\/?$/);
     const anime = page.getByRole("region", { name: "アニメ評価" });
     await anime.getByRole("button", { name: "Tier表", exact: true }).waitFor();
@@ -293,12 +294,13 @@ try {
     assert.doesNotMatch(await page.locator("main").innerText(), /↗/);
     assert.equal(await page.getByRole("link", { name: /Item Overlay|Track Stats/ }).count(), 0);
     for (const [text, href] of [
-      ["BRSTMを探す", "/music"],
-      ["ラウンジカードを開く", "/lounge"],
+      ["曲を探す", "/music"],
+      ["カードを作る", "/lounge"],
       ["テーブルを開く", "/table"],
     ]) {
       const link = page.getByRole("link", { name: new RegExp(text) });
-      assert.equal(await link.count(), 1);
+      await link.waitFor({timeout:5000});
+      assert.equal(await link.count(), 1, text);
       assert.equal(new URL(await link.getAttribute("href"), page.url()).pathname, href);
     }
 

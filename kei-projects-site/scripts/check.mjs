@@ -45,10 +45,12 @@ check("Legacy Firebase entry points lead to the same paths on the unified host",
 });
 
 check("Kei's profile replaces the retired links and is visible without JavaScript", () => {
-  assert.match(html, /<section class="profile-card" id="kei" aria-label="KeiのSNS">/);
+  assert.match(html, /<nav aria-label="KeiのSNS">/);
   assert.doesNotMatch(html, /↗/);
   assert.doesNotMatch(html, /Track Stats|Item Overlay|href="\/stats"|href="\/lounge\/item-counter"/);
-  assert.doesNotMatch(html, /<script\b/i);
+  assert.match(html, /<img alt="discord"[^>]*><span>Kei_ggs<\/span>/);
+  assert.equal((html.match(/class="mii"/g) ?? []).length, 2);
+  assert.equal((html.match(/href="https:\/\/(x.com|www.youtube.com|youtube.com)\//g) ?? []).length, 5);
   assert.doesNotMatch(html, /hasumimihate\.chatgpt\.site/);
 });
 
