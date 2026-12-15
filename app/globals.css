@@ -1112,7 +1112,17 @@ a {
 .recordArt { position:absolute; inset:0 0 0 48%; display:grid; place-items:center; pointer-events:none }
 .recordArt::before { content:""; position:absolute; inset:0; background:repeating-linear-gradient(90deg,#ff9675 0 2px, transparent 2px 8px); clip-path:polygon(0 50%,15% 41%,18% 25%,25% 46%,32% 17%,36% 38%,40% 27%,50% 43%,70% 30%,79% 43%,88% 21%,95% 38%,100% 33%,100% 67%,95% 62%,88% 79%,79% 57%,70% 70%,50% 57%,40% 73%,36% 62%,32% 83%,25% 54%,18% 75%,15% 59%); opacity:.66 }
 .recordArt span { position:absolute; left:47%; height:150%; aspect-ratio:1; border-radius:50%; background:repeating-radial-gradient(transparent 0 2px,#ffffff10 2px 3px),repeating-conic-gradient(from -30deg,#07080b,#393235 33deg,#0b0808 68deg,#0a090b 100deg,#201a1c 137deg,#07080b 180deg); display:grid; place-items:center; box-shadow:0 0 32px #08040480 }
-.recordArt span::before { content:""; width:40%; aspect-ratio:1; background:#ff7956 url("https://kei-projects.kei-projects.workers.dev/mii.png") center/123% no-repeat; border-radius:50%; border:3px solid #191416 }
+.recordArt span::before,.recordArt span::after {
+  content:"";position:absolute;width:40%;aspect-ratio:1;border-radius:50%;border:3px solid #191416;
+  background:#ffdaac url("/brstm-lab/Thinking.gif") center/auto 104% no-repeat;
+}
+.recordArt span::after {
+  background-image:url("/brstm-lab/Listening.gif");
+  filter:brightness(1.09) saturate(.79);
+  opacity:0;transition:opacity .22s ease;
+}
+body:has(.publicPreviewDock [data-playing="true"]) .recordArt span::after {opacity:1}
+@media(prefers-reduced-motion:reduce){.recordArt span::after{transition:none}}
 .musicLibrary .controls { background:#101013; border-radius:16px }
 .musicLibrary .controls :is(.search,.sort,.secondaryButton) { min-height:42px; font-size:14px }
 .musicLibrary .controls :is(.search,.sort):focus { border-color:var(--music-accent) }
