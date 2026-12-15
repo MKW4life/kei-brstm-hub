@@ -220,7 +220,14 @@ export default function BrstmAudioPlayer({ url, source, track, onToggleLap3, com
     <div className={styles.audioTransport}>
       <span aria-hidden="true" className={styles.meter} data-playing={playing}><i /><i /><i /><i /><i /></span>
       <button type="button" className={styles.playPause} aria-label={playing ? (ja ? "一時停止" : "Pause") : (ja ? "再生" : "Play")}
-        disabled={!ready} onClick={togglePlayback}>{playing ? "Ⅱ" : "▶"}</button>
+        disabled={!ready} onClick={togglePlayback} title={playing ? (ja ? "一時停止" : "Pause") : (ja ? "再生" : "Play")}>
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+          {playing ? <>
+            <rect x="5" y="3" width="5" height="18" rx="1" />
+            <rect x="14" y="3" width="5" height="18" rx="1" />
+          </> : <path d="M6 4.2a1 1 0 0 1 1.5-.87l13 7.8a1 1 0 0 1 0 1.74l-13 7.8a1 1 0 0 1-1.5-.87Z" />}
+        </svg>
+      </button>
       <div className={styles.seekControls}>
         <div className={styles.seekRail} style={{ "--played": `${duration ? position / duration * 100 : 0}%`,
           "--loop-point": `${duration ? (loopStart ?? 0) / duration * 100 : 0}%` } as CSSProperties}>

@@ -49,3 +49,6 @@ button.loopInfo { border: 0; background: none; padding: 2px 0; cursor: pointer; 
   .meter[data-playing=true] i:nth-child(5) { animation-delay:-.13s }
 }
 @keyframes pulse { to {height:21px} }
+
+.playPause {padding:0}
+.playPause svg {display:block;pointer-events:none}

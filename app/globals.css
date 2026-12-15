@@ -1114,10 +1114,10 @@ a {
 .recordArt span { position:absolute; left:47%; height:150%; aspect-ratio:1; border-radius:50%; background:repeating-radial-gradient(transparent 0 2px,#ffffff10 2px 3px),repeating-conic-gradient(from -30deg,#07080b,#393235 33deg,#0b0808 68deg,#0a090b 100deg,#201a1c 137deg,#07080b 180deg); display:grid; place-items:center; box-shadow:0 0 32px #08040480 }
 .recordArt span::before,.recordArt span::after {
   content:"";position:absolute;width:40%;aspect-ratio:1;border-radius:50%;border:3px solid #191416;
-  background:#ffdaac url("/brstm-lab/Thinking.gif") center/auto 104% no-repeat;
+  background:#ffdaac url("/brstm-lab/Thinking.webp") center/auto 104% no-repeat;
 }
 .recordArt span::after {
-  background-image:url("/brstm-lab/Listening.gif");
+  background-image:url("/brstm-lab/Listening.webp");
   filter:brightness(1.09) saturate(.79);
   opacity:0;transition:opacity .22s ease;
 }
